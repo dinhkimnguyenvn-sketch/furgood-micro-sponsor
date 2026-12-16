@@ -26,7 +26,7 @@ cells = [
 
 This notebook reproduces the browser adoption models, the care-score calibration, and the offline photo experiment. The target is whether a listing remains unadopted at day 30 after publication (historical `AdoptionSpeed >= 3`). The app opens a 30-day care plan for significant injury, a shelter stay of at least 30 days, or a calibrated tabular risk of at least 65%. [Open the public Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 
-**Kaggle setup.** Add the AI Fur Good competition data as a notebook input and run all cells on CPU. The notebook also accepts the original [PetFinder.my Adoption Prediction competition data](https://www.kaggle.com/competitions/petfinder-adoption-prediction/data). Locally, set `FURGOOD_DATA` to the supplied ZIP or the original labeled CSV. With CSV alone, the notebook runs the adoption models and calibration. The photo experiment also needs the official image or metadata files. No cell needs Internet or credentials.
+**Kaggle setup.** Add the AI Fur Good competition data as a notebook input and run all cells on CPU. The notebook also accepts the original [PetFinder.my Adoption Prediction competition data](https://www.kaggle.com/competitions/petfinder-adoption-prediction/data). Locally, set `FURGOOD_DATA` to the supplied ZIP or the original labeled CSV. The full model and calibration run by default. To repeat the optional photo experiment on Kaggle, set `FURGOOD_RUN_PHOTO_AUDIT` to `1` before running the last cell. The photo experiment runs automatically when using the local ZIP. No cell needs Internet or credentials.
 """),
     code("""
 import csv
@@ -39,6 +39,8 @@ from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 from zipfile import ZipFile
+
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
 
 import lightgbm as lgb
 import numpy as np
@@ -57,17 +59,20 @@ configured = os.environ.get("FURGOOD_DATA")
 if configured:
     data_path = Path(configured)
 else:
-    candidates = []
-    for path in sorted(Path("/kaggle/input").rglob("train.csv")):
-        if not {"petfinder-adoption-prediction", "petfinder-ai-fur-good"}.intersection(path.parts):
+    input_root = Path("/kaggle/input")
+    mount_roots = (input_root / "competitions", input_root)
+    candidates = [mount / "petfinder-ai-fur-good" / CSV_MEMBER for mount in mount_roots]
+    candidates.extend(mount / CSV_MEMBER for mount in mount_roots)
+    for path in candidates:
+        if not path.is_file():
             continue
         with path.open(encoding="utf-8-sig", newline="") as file:
             fields = set(next(csv.reader(file), []))
         if {"AdoptionSpeed", "RescuerID", "Health"}.issubset(fields):
-            candidates.append(path)
-    if not candidates:
+            data_path = path
+            break
+    else:
         raise FileNotFoundError("Attach the AI Fur Good competition data or set FURGOOD_DATA.")
-    data_path = min(candidates, key=lambda path: "petfinder-ai-fur-good" not in path.parts)
 
 features, outcomes, rescuers, descriptions = read_examples(data_path)
 print(f"Eligible listings: {len(outcomes):,}; unique rescue groups: {len(np.unique(rescuers)):,}")
@@ -172,7 +177,8 @@ Fit Platt scaling on development predictions produced out of fold by rescue grou
 """),
     code(audit_shared),
     code("""
-audit_result = run_photo_calibration(data_path, artifact)
+run_photos = os.environ.get("FURGOOD_RUN_PHOTO_AUDIT", "1" if configured else "0") == "1"
+audit_result = run_photo_calibration(data_path, artifact, include_photos=run_photos)
 print(json.dumps(audit_result, indent=2))
 calibration = audit_result["calibration"]
 Path("care-calibration.json").write_text(

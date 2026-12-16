@@ -86,7 +86,7 @@ def metrics(labels, predictions):
     }
 
 
-def run_photo_calibration(path, artifact):
+def run_photo_calibration(path, artifact, *, include_photos=True):
     features, labels, rescuers, _, pet_ids = read_examples(path, with_pet_ids=True)
     groups = np.random.default_rng(42).permutation(np.unique(rescuers))
     holdout = np.isin(rescuers, groups[:len(groups) // 5])
@@ -107,7 +107,11 @@ def run_photo_calibration(path, artifact):
 
     scores = tree_predictions(trees, features[holdout])
     calibrated = expit(slope * logit(scores) + intercept)
-    assert round(auc(labels[holdout], scores), 4) == artifact["evaluation"]["tabularRocAuc"]
+    y = labels[holdout]
+    assert round(auc(y, scores), 4) == artifact["evaluation"]["tabularRocAuc"]
+    calibration = {"slope": slope, "intercept": intercept, "raw": metrics(y, scores), "calibrated": metrics(y, calibrated)}
+    if not include_photos:
+        return {"calibration": calibration, "photos": {"status": "Optional photo audit disabled for this run."}}
     if path.suffix.lower() == ".zip":
         with ZipFile(path) as archive:
             names = set(archive.namelist())
@@ -122,8 +126,6 @@ def run_photo_calibration(path, artifact):
             return candidate.read_bytes() if candidate.is_file() else None
 
         photos = np.asarray([photo_inputs(read_extracted, pet_id) for pet_id in pet_ids])
-    y = labels[holdout]
-    calibration = {"slope": slope, "intercept": intercept, "raw": metrics(y, scores), "calibrated": metrics(y, calibrated)}
     if not np.isfinite(photos).any():
         return {"calibration": calibration, "photos": {"status": "Image and metadata directories were not attached."}}
     matrix = np.column_stack([features, photos])

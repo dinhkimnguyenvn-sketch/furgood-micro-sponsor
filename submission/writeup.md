@@ -4,8 +4,8 @@
 
 - **Live demo:** [FurGood on Sites](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 - **Public source:** [FurGood Micro-Sponsor on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor).
-- **Reproducible model:** [Notebook source on GitHub](furgood-adoption-model.ipynb). The Kaggle version is pending account verification for public access.
-- **Demo video:** [60-second demo on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor/blob/master/submission/media/furgood-demo.mp4). YouTube publication pending.
+- **Reproducible model:** [Public Kaggle Notebook](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Notebook source on GitHub](furgood-adoption-model.ipynb).
+- **Demo video:** [FurGood’s one-minute YouTube demo](https://youtu.be/wdhCgTLhq1s).
 
 ## What FurGood does
 
@@ -21,7 +21,7 @@ All checkout options are simulations, including Touch ’n Go, GrabPay, cards, a
 
 We use the official PetFinder.my Adoption Prediction training table supplied in the hackathon data archive. The target is still being unadopted 30 days after listing. The baseline uses age, species, vaccination status, and health. The tabular model adds 11 listing features, including media counts and description length. When a description is supplied, the browser also uses TF-IDF word features. The expanded model combines tabular trees, trees using SVD text coordinates, and a regularized lexical classifier. Photo and video counts are metadata. The model does not analyse image pixels.
 
-We group by `RescuerID` so listings from a rescuer do not cross splits. Vocabulary, IDF, SVD, and lexical coefficients are fitted on training records only. We select tree settings and blend weights on the grouped tuning split, refit on 12,145 development listings, then evaluate on 2,848 listings from held-out rescuers. We have inspected those results during iteration, so a fresh temporal cohort is the next test of generalization. The source also verifies the JavaScript port against the reference predictions, including descriptions and missing optional fields.
+We group by `RescuerID` so listings from a rescuer do not cross splits. Vocabulary, IDF, SVD, and lexical coefficients are fitted on training records only. We select tree settings and blend weights on the grouped tuning split, refit on 12,145 development listings, then evaluate on 2,848 listings from held-out rescuers. We have inspected those results during iteration, so a fresh temporal cohort is the next test of generalization. The published Kaggle run completed in 61.2 seconds on CPU using the official competition input and exported the model and calibration. The source also verifies the JavaScript port against the reference predictions, including descriptions and missing optional fields.
 
 | Model | ROC AUC ↑ | Brier ↓ | Log loss ↓ | Browser median / p95 |
 | --- | ---: | ---: | ---: | ---: |
@@ -33,7 +33,7 @@ The description model adds 0.0032 AUC over the tabular model, with slightly wors
 
 The text model reached AUC 0.7180 for dogs and 0.6683 for cats. For cats under 12 months with at least three photos and descriptions shorter than 80 characters, AUC was 0.6000 on 94 listings. This slice motivates validation with a larger cohort. It does not identify the cause of the errors.
 
-In a separate experiment, we measured luminance, contrast, dark and bright clipping, edges and aspect ratio from the first original photo, plus crop and animal-label confidence from the supplied metadata. Both sources were available for 14,652 listings. With the same grouped split and tree settings, adding these features reduced AUC from 0.6963 to 0.6928. It also reduced AUC from 0.6135 to 0.5748 on the 94-listing kitten slice. We retained the image experiment for review and excluded those features from the deployed score. This is a test of simple image features for **adoption timing**. It does not measure the effect of image quality on donations.
+In a separate experiment, we measured luminance, contrast, dark and bright clipping, edges and aspect ratio from the first original photo, plus crop and animal-label confidence from the supplied metadata. Both sources were available for 14,652 listings. With the same grouped split and tree settings, adding these features reduced AUC from 0.6963 to 0.6928. It also reduced AUC from 0.6135 to 0.5748 on the 94-listing kitten slice. The deployed score excludes these image features. The Notebook includes an opt-in photo audit to reproduce the experiment on Kaggle. This experiment measures how the image features affect adoption-timing forecasts.
 
 ## From prediction to a care item
 

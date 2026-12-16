@@ -2,7 +2,7 @@
 
 Ứng dụng React + Tailwind dành cho PetFinder.my và cộng đồng cứu hộ tại Malaysia. Giao diện hỗ trợ tiếng Anh, tiếng Việt, tiếng Mã Lai, tiếng Trung giản thể và tiếng Tây Ban Nha. Bộ chọn ở thanh điều hướng lưu ngôn ngữ trong trình duyệt. Giá trị tài trợ dùng đơn vị RM ở mọi ngôn ngữ.
 
-[Demo công khai](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Notebook tái lập mô hình](submission/furgood-adoption-model.ipynb) · [Bản nháp Writeup](submission/writeup.md)
+[Demo công khai](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Kaggle Notebook công khai](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Video demo trên YouTube](https://youtu.be/wdhCgTLhq1s) · [Bản nháp Writeup](submission/writeup.md)
 
 ## Chạy ứng dụng
 
