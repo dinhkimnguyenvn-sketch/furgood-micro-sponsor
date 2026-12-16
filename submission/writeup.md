@@ -3,9 +3,9 @@
 **Submission draft.**
 
 - **Live demo:** [FurGood on Sites](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
-- **Public source:** GitHub publication pending.
-- **Reproducible model:** Kaggle publication pending. [Notebook file](furgood-adoption-model.ipynb).
-- **Demo video:** YouTube publication pending. [Local video](media/furgood-demo.mp4).
+- **Public source:** [FurGood Micro-Sponsor on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor).
+- **Reproducible model:** [Notebook source on GitHub](furgood-adoption-model.ipynb). The Kaggle version is pending account verification for public access.
+- **Demo video:** [60-second demo on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor/blob/master/submission/media/furgood-demo.mp4). YouTube publication pending.
 
 ## What FurGood does
 
@@ -15,7 +15,7 @@ People may want to help an animal in a shelter without knowing how much to give 
 
 The supporter pays the listed care-item amount. In a production deployment, each approved shelter or independent rescuer would have a verified payout account. A payment provider would collect the supporter’s payment into that account or route the verified payout to it, with PetFinder.my connecting the profile to the approved beneficiary. FurGood proposes that 100% of the listed item amount goes to the beneficiary, with provider fees separately sponsored or disclosed before confirmation. The prototype charges no platform fee.
 
-All checkout options are simulations, including Touch ’n Go, GrabPay, cards, and PayPal Sandbox. The public demo writes contributions to a shared Cloudflare D1 ledger. The server checks the care item and amount against the catalogue, applies the campaign cap atomically, deduplicates retries, and limits submissions. Browsers refresh aggregate balances every 12 seconds while the gallery is visible. Receipts stay with the contributing browser, and a public ledger read only exposes totals. A two-browser test showed Olive's balance rise from RM60 to RM70 and persist after reload. No money moves and the application does not collect payment credentials. Care items represent rescue expenses without inventory or delivery.
+All checkout options are simulations, including Touch ’n Go, GrabPay, cards, and PayPal Sandbox. The public demo writes contributions to a shared Cloudflare D1 ledger. The server checks the care item and amount against the catalogue, applies the campaign cap atomically, deduplicates retries, and limits submissions. Browsers refresh aggregate balances every 12 seconds while the gallery is visible. Receipts stay with the contributing browser, and a public ledger read only exposes totals. In the recording, two independent browsers share an isolated ledger using the same schema and application code. Max’s total goes from RM185 to RM195 after a RM10 contribution and to RM245 after a full RM50 sponsorship. The second browser updates automatically, and the total persists after reload. No money moves and the application does not collect payment credentials. Care items represent rescue expenses without inventory or delivery.
 
 ## How the model works and what we validated
 
