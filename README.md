@@ -2,7 +2,7 @@
 
 Ứng dụng React + Tailwind dành cho PetFinder.my và cộng đồng cứu hộ tại Malaysia. Giao diện hỗ trợ tiếng Anh, tiếng Việt, tiếng Mã Lai, tiếng Trung giản thể và tiếng Tây Ban Nha. Bộ chọn ở thanh điều hướng lưu ngôn ngữ trong trình duyệt. Giá trị tài trợ dùng đơn vị RM ở mọi ngôn ngữ.
 
-[Demo công khai](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Kaggle Notebook công khai](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Video demo trên YouTube](https://youtu.be/J1IVp9kS0-k) · [Bản nháp Writeup](submission/writeup.md)
+[Demo công khai](https://furgood-ledger-review.kh-ng-gian-l-7462.chatgpt.site/) · [Kaggle Notebook công khai](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Video demo trên YouTube](https://youtu.be/mNzBHf4th5k) · [Writeup của bản cập nhật](submission/writeup-impact-review.md)
 
 ## Chạy ứng dụng
 
@@ -13,7 +13,7 @@ pnpm dev
 
 Chạy `pnpm build` để tạo thư mục `dist/` cho static hosting, hoặc `pnpm preview` để kiểm tra bản build trên máy. Dashboard có thể mở trực tiếp bằng `#dashboard`.
 
-[Cấu hình Netlify](netlify.toml) triển khai bản tĩnh, với sổ quỹ mô phỏng cục bộ. Bản đồng bộ công khai dùng `pnpm run build:worker`, triển khai `dist/server/index.js` dưới dạng Cloudflare Worker và áp dụng [migration D1](drizzle/0000_furgood_ledger.sql) với binding `DB`. Chạy `pnpm run test:ledger` để kiểm tra sổ quỹ trên Node.js 24.
+[Cấu hình Netlify](netlify.toml) triển khai bản tĩnh, với sổ quỹ mô phỏng cục bộ. Bản đồng bộ dùng `pnpm run build:worker` và triển khai `dist/server/index.js` dưới dạng Cloudflare Worker với binding D1 `DB`. Áp dụng các migration trong `drizzle/` theo thứ tự trước khi kích hoạt Worker mới. [Migration tổng hợp](drizzle/0002_furgood_item_totals.sql) giữ lại giao dịch cũ và tạo số dư từng món từ lịch sử đã ghi. Chạy `pnpm run test:ledger` trên Node.js 24 để kiểm tra giới hạn từng món, lượt góp đồng thời và lượt gửi lại.
 
 ## Luồng demo
 

@@ -7,6 +7,7 @@ const sqlite = new DatabaseSync(':memory:')
 sqlite.exec(readFileSync(new URL('../drizzle/0000_furgood_ledger.sql', import.meta.url), 'utf8'))
 sqlite.exec(`INSERT INTO sponsorships VALUES ('legacy', 'olive', 'vet', 'Wellness check-up', 10, 1, 'GrabPay', '2000-01-01', 'test')`)
 sqlite.exec(readFileSync(new URL('../drizzle/0001_furgood_full_items.sql', import.meta.url), 'utf8'))
+sqlite.exec(readFileSync(new URL('../drizzle/0002_furgood_item_totals.sql', import.meta.url), 'utf8'))
 const db = {
   prepare(sql) {
     const statement = sqlite.prepare(sql)
@@ -31,45 +32,63 @@ const post = (data, ip = '192.0.2.1', suppliedOrigin = origin) =>
   }), db)
 const details = { requestId: crypto.randomUUID(), petId: 'max', itemId: 'vet', expectedAmount: 10, method: 'GrabPay' }
 
+const read = () => handleLedger(new Request(endpoint), db)
+const requestFor = changes => ({ ...details, requestId: crypto.randomUUID(), ...changes })
 assert.equal((await post({ ...details, expectedAmount: 1 })).status, 409)
-assert.equal((await post({ ...details, expectedAmount: 50 })).status, 409)
 assert.equal((await post(details, '192.0.2.1', 'https://other.example')).status, 403)
-const first = await post(details)
-assert.equal(first.status, 201)
-const recorded = await first.json()
-assert.equal(recorded.receipt.amount, 10)
-assert.equal(recorded.receipt.partial, true)
-assert.equal(recorded.totals.max, 10)
-const repeats = await Promise.all([post(details), post(details)])
-for (const result of repeats) {
-  assert.equal(result.status, 200)
-  assert.equal((await result.json()).receipt.id, recorded.receipt.id)
-}
+const migratedRead = await read()
+assert.match(migratedRead.headers.get('cache-control'), /max-age=3/)
+assert.deepEqual(await migratedRead.json(), { totals: { olive: 10 }, items: { olive: { vet: 10 } } })
+
+const original = await post(details)
+assert.equal(original.status, 201)
+assert.equal(original.headers.get('cache-control'), 'no-store')
+const recorded = await original.json()
+assert.deepEqual([recorded.receipt.amount, recorded.receipt.partial, recorded.items.max.vet], [10, true, 10])
+assert.equal((await post({ ...details, funding: 'full' })).status, 409)
 assert.equal((await post({ ...details, method: 'Bank card' })).status, 409)
-for (let n = 1; n < 10; n++) assert.equal((await post({ ...details, requestId: crypto.randomUUID() })).status, 201)
-assert.equal((await post({ ...details, requestId: crypto.randomUUID() })).status, 429)
-assert.equal((await post({ ...details, requestId: crypto.randomUUID() }, '192.0.2.2')).status, 201)
-const race = await Promise.all([
-  post({ ...details, requestId: crypto.randomUUID(), expectedAmount: 5 }, '192.0.2.2'),
-  post({ ...details, requestId: crypto.randomUUID(), expectedAmount: 5 }, '192.0.2.3'),
+const repeats = await Promise.all(Array.from({ length: 100 }, () => post(details)))
+for (const repeat of repeats) {
+  assert.equal(repeat.status, 200)
+  assert.equal((await repeat.json()).receipt.id, recorded.receipt.id)
+}
+
+const attempts = await Promise.all(Array.from({ length: 100 }, (_, index) =>
+  post(requestFor({}), '192.0.2.' + (index + 2))))
+assert.equal(attempts.filter(response => response.status === 201).length, 4)
+const rejected = attempts.filter(response => response.status === 409)
+assert.equal(rejected.length, 96)
+for (const response of rejected) assert.equal((await response.json()).error, 'item')
+assert.equal((await (await read()).json()).items.max.vet, 50)
+
+const newKey = requestFor({ petId: 'luna', expectedAmount: 40, funding: 'full' })
+const newKeyRaces = await Promise.all(Array.from({ length: 100 }, () => post(newKey, '198.51.100.10')))
+assert.equal(newKeyRaces.filter(response => response.status === 201).length, 1)
+assert.equal(newKeyRaces.filter(response => response.status === 200).length, 99)
+const raceReceipts = await Promise.all(newKeyRaces.map(async response => (await response.json()).receipt.id))
+assert.equal(new Set(raceReceipts).size, 1)
+
+const remainingFull = requestFor({ petId: 'olive', expectedAmount: 25, funding: 'full' })
+assert.equal((await post({ ...remainingFull, expectedAmount: 35 })).status, 409)
+assert.equal((await post(remainingFull)).status, 201)
+assert.equal((await post(remainingFull)).status, 200)
+assert.equal((await (await read()).json()).items.olive.vet, 35)
+
+const food = { itemId: 'food', expectedAmount: 10 }
+for (let n = 0; n < 10; n++) assert.equal((await post(requestFor({ ...food, petId: 'pepper' }), '203.0.113.1')).status, 201)
+assert.equal((await post(requestFor({ ...food, petId: 'pepper' }), '203.0.113.1')).status, 429)
+for (let n = 0; n < 6; n++) assert.equal((await post(requestFor(food), '203.0.113.2')).status, 201)
+const campaignRace = await Promise.all([
+  post(requestFor({ ...food, expectedAmount: 5 }), '203.0.113.2'),
+  post(requestFor({ ...food, expectedAmount: 5 }), '203.0.113.3'),
 ])
-assert.deepEqual(race.map(result => result.status).sort(), [201, 409])
-const fromAnotherClient = await handleLedger(new Request(endpoint), db)
-assert.deepEqual(await fromAnotherClient.json(), { totals: { max: 115, olive: 10 } })
-const full = { ...details, requestId: crypto.randomUUID(), petId: 'luna', expectedAmount: 40, funding: 'full' }
-const fullResult = await post(full, '192.0.2.4')
-assert.equal(fullResult.status, 201)
-const { receipt, totals } = await fullResult.json()
-assert.equal(receipt.amount, 40)
-assert.equal(receipt.partial, false)
-assert.equal(totals.luna, 40)
-assert.equal((await post(full, '192.0.2.4')).status, 200)
-assert.equal((await post({ ...full, requestId: crypto.randomUUID(), expectedAmount: 39 }, '192.0.2.4')).status, 409)
-const concurrentFull = { ...details, itemId: 'vet', funding: 'full', petId: 'olive', expectedAmount: 35 }
-const pair = await Promise.all([
-  post({ ...concurrentFull, requestId: crypto.randomUUID() }, '192.0.2.4'),
-  post({ ...concurrentFull, requestId: crypto.randomUUID() }, '192.0.2.5'),
-])
-assert.deepEqual(pair.map(result => result.status).sort(), [201, 409])
-assert.equal((await post({ ...concurrentFull, requestId: crypto.randomUUID() }, '192.0.2.5')).status, 409)
-console.log('Verified legacy balance preservation, full-item and split pricing, idempotency, rate limiting, and campaign caps.')
+assert.deepEqual(campaignRace.map(response => response.status).sort(), [201, 409])
+assert.deepEqual(await (await read()).json(), {
+  totals: { luna: 40, max: 115, olive: 35, pepper: 100 },
+  items: { luna: { vet: 40 }, max: { food: 65, vet: 50 }, olive: { vet: 35 }, pepper: { food: 100 } },
+})
+assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM sponsorships WHERE request_id = ?').get(newKey.requestId).n, 1)
+assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM sponsorships WHERE pet_id = ? AND item_id = ?').get('max', 'vet').n, 5)
+console.log('100 concurrent shares: 4 accepted after the initial share, 96 rejected at RM50.')
+console.log('100 concurrent identical posts: 1 write and 99 replays with the same receipt.')
+console.log('Verified 100 additional retries, migrated balances, full remainder, campaign cap and rate limit.')

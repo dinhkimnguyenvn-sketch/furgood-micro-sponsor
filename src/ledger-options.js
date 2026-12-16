@@ -1,10 +1,11 @@
-export function careOptions(pet, remaining) {
+export function careOptions(pet, remaining, itemTotals = {}) {
   return pet.basket.map(item => {
-    const price = remaining > 0 ? Math.min(item.price, 10, remaining) : Math.min(item.price, 10)
-    return { ...item, price, fullPrice: item.price, partial: price < item.price, funding: 'share' }
+    const balance = Math.max(0, item.price - (itemTotals[item.id] ?? 0))
+    const price = Math.max(0, Math.min(balance, 10, remaining))
+    return { ...item, price, fullPrice: item.price, balance, partial: price < balance, funding: 'share' }
   })
 }
 
 export function fullCareOption(item) {
-  return { ...item, price: item.fullPrice, partial: false, funding: 'full' }
+  return { ...item, price: item.balance, partial: false, funding: 'full' }
 }

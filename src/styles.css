@@ -266,3 +266,11 @@ button.basket-item:disabled { opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
+.payout-review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 256px), 1fr)); gap: 20px; }
+.payout-review-grid .cost-controls { display: grid; grid-template-columns: 1fr; }
+.payout-review-grid .primary-button { justify-self: start; }
+.payout-review-form { display: grid; gap: 10px; }
+.payout-review-result { background: #eef4eb; border: 1px solid #d5e3d3; border-radius: 12px; padding: 16px; }
+.payout-review-result h3, .payout-review-result strong { color: #234d38; }
+.payout-review-result .payout-hold { color: #9b241f; }
+.payout-review-result li { margin-block: 7px; }

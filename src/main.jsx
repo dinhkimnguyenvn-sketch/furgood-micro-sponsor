@@ -28,6 +28,7 @@ const filters = [
   { id: 'low', label: 'Lowest cost', icon: ArrowDownUp },
 ]
 const ledgerKey = 'furgood-receipts-v1'
+const pendingKey = 'furgood-pending-sponsorship-v1'
 const base = import.meta.env.BASE_URL
 const sharedLedger = import.meta.env.VITE_FURGOOD_LEDGER === 'shared'
 
@@ -45,6 +46,34 @@ function currentTotal(pet, ledger, totals) {
   return ledger.reduce((sum, entry) => entry.petId === pet.id && !entry.shared ? sum + entry.amount : sum, pet.raised)
 }
 
+function currentItems(pet, ledger, itemTotals) {
+  if (sharedLedger) return itemTotals[pet.id] ?? {}
+  const amounts = {}
+  for (const entry of ledger) {
+    if (entry.petId !== pet.id || entry.shared) continue
+    const id = entry.itemId ?? pet.basket.find(item => item.title === entry.item
+      || 'Towards ' + item.title.toLowerCase() === entry.item)?.id
+    if (id) amounts[id] = (amounts[id] ?? 0) + entry.amount
+  }
+  return amounts
+}
+
+function pendingCheckout() {
+  if (!sharedLedger) return null
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null')
+    return pending?.type === 'sponsor' && pending.pet && pending.item && pending.requestId && pending.method
+      ? pending : null
+  } catch { return null }
+}
+
+function rememberCheckout(pending) {
+  try {
+    if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending))
+    else sessionStorage.removeItem(pendingKey)
+  } catch { /* The currently open checkout still keeps its request ID. */ }
+}
+
 function careLabel(t, title, partial) {
   const legacyPartial = title.startsWith('Towards ')
   const baseTitle = legacyPartial ? title.charAt(8).toUpperCase() + title.slice(9) : title
@@ -56,7 +85,7 @@ function Logo() {
   return <span className="brand"><span className="brand-mark"><PawPrint size={21} strokeWidth={2.4} /></span><span><strong>FurGood<span>.</span></strong><small>MICRO-SPONSOR</small></span></span>
 }
 
-function PetCard({ pet, total, onSponsor, ledgerReady }) {
+function PetCard({ pet, total, itemTotals, onSponsor, ledgerReady }) {
   const { t, language, formatRM } = useLanguage()
   const percent = Math.min(100, Math.round(total / pet.goal * 100))
   const urgency = pet.urgency >= 90 ? 'Critical' : pet.urgency >= 80 ? 'High priority' : 'Needs care'
@@ -98,14 +127,17 @@ function PetCard({ pet, total, onSponsor, ledgerReady }) {
       <div className="progress" role="progressbar" aria-label={t('{name} funding progress', { name: pet.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: percent + '%' }} /></div>
       <div className="basket">
         <h4><Sparkles size={15} /> {t('Smart Care-Basket')}</h4>
-        {careOptions(pet, remaining).map(item => {
+        {careOptions(pet, remaining, itemTotals).map(item => {
           const Icon = itemIcons[item.icon]
-          const available = ledgerReady && item.price <= remaining
+          const available = ledgerReady && item.price > 0
           const label = t(item.title)
+          if (item.balance === 0) return <div className="basket-item" key={item.id}>
+            <span className="item-icon"><Icon size={16} /></span><span>{label}</span><strong>{t('Fully funded')}</strong>
+          </div>
           if (!item.partial) return (
             <button className="basket-item" key={item.id} type="button" disabled={!available} onClick={() => onSponsor(pet, item)}
               aria-label={t('Sponsor {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(item.price) })}>
-              <span className="item-icon"><Icon size={16} /></span><span>{label}</span><strong>{formatRM(item.price)}</strong><ChevronRight size={15} />
+              <span className="item-icon"><Icon size={16} /></span><span>{label}</span><strong>{formatRM(item.balance)}</strong><ChevronRight size={15} />
             </button>
           )
           const full = fullCareOption(item)
@@ -118,7 +150,7 @@ function PetCard({ pet, total, onSponsor, ledgerReady }) {
               </button>
               <button type="button" disabled={!ledgerReady || full.price > remaining} onClick={() => onSponsor(pet, full)}
                 aria-label={t('Fully fund {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(full.price) })}>
-                {t('Fund full {amount}', { amount: formatRM(full.price) })}
+                {t(item.balance < item.fullPrice ? 'Fund remaining {amount}' : 'Fund full {amount}', { amount: formatRM(full.price) })}
               </button>
             </div>
           </div>
@@ -189,7 +221,7 @@ function Receipt({ entry }) {
 function Dialog({ modal, onClose, onPay, onClickReceipt, ledger }) {
   const { t, formatRM } = useLanguage()
   const dialogRef = useRef(null)
-  const [method, setMethod] = useState(paymentMethods[0].name)
+  const [method, setMethod] = useState(modal.method ?? paymentMethods[0].name)
   const [error, setError] = useState('')
   const [paying, setPaying] = useState(false)
   useEffect(() => {
@@ -206,7 +238,7 @@ function Dialog({ modal, onClose, onPay, onClickReceipt, ledger }) {
         <h2 id="dialog-title">{t('Care for {name}', { name: modal.pet.name })}</h2>
         <p>{careLabel(t, modal.item.title, modal.item.partial)} · <strong>{formatRM(modal.item.price)}</strong></p>
         <div className="flow-panel"><strong>{t('100% goes to the rescuer')}</strong><Flow shelter={modal.pet.shelter} /></div>
-        <fieldset className="payment-methods" disabled={paying}><legend>{t('Choose a simulated payment method')}</legend>
+        <fieldset className="payment-methods" disabled={paying || Boolean(modal.method)}><legend>{t('Choose a simulated payment method')}</legend>
           {paymentMethods.map(({ name, icon: Icon }) => <label key={name} className={method === name ? 'selected' : ''}><input type="radio" name="method" value={name} checked={method === name} onChange={() => setMethod(name)} /><Icon size={18} />{t(name)}</label>)}
         </fieldset>
         <button className="primary-button w-full justify-center" disabled={paying} onClick={async () => {
@@ -214,7 +246,7 @@ function Dialog({ modal, onClose, onPay, onClickReceipt, ledger }) {
           const message = await onPay(modal, method)
           if (message) { setError(message); setPaying(false) }
         }}>{t('Simulate sponsorship')} · {formatRM(modal.item.price)} <ArrowRight size={17} /></button>
-        <p className="feedback" role="status">{t(error || 'Demo only. No charges or payment details.')}</p>
+        <p className="feedback" role="status">{t(error || (modal.method ? 'Retry this sponsorship to recover its receipt.' : 'Demo only. No charges or payment details.'))}</p>
       </> : modal.type === 'receipt' ? <Receipt entry={modal.entry} /> : modal.type === 'history' ? <>
         <div className="dialog-icon"><ReceiptText size={25} /></div><h2 id="dialog-title">{t('Your receipts')}</h2>
         <p>{t('Simulated sponsorships saved in this browser.')}</p>
@@ -235,14 +267,22 @@ function App() {
   const [filter, setFilter] = useState('all')
   const [ledger, setLedger] = useState(readLedger)
   const [totals, setTotals] = useState({})
+  const [itemTotals, setItemTotals] = useState({})
   const [ledgerState, setLedgerState] = useState(sharedLedger ? 'loading' : 'local')
-  const [modal, setModal] = useState(null)
+  const [modal, setModal] = useState(pendingCheckout)
   const track = useRef(null)
   const submitting = useRef(false)
   const [edges, setEdges] = useState({ start: true, end: false })
-  const mergeTotals = data => setTotals(previous => Object.fromEntries(pets.map(pet => [
-    pet.id, Math.max(previous[pet.id] ?? 0, data[pet.id] ?? 0),
-  ])))
+  const mergeTotals = ({ totals: updates, items }) => {
+    setTotals(previous => Object.fromEntries(pets.map(pet => [
+      pet.id, Math.max(previous[pet.id] ?? 0, updates[pet.id] ?? 0),
+    ])))
+    if (items) setItemTotals(previous => Object.fromEntries(pets.map(pet => [pet.id,
+      Object.fromEntries(pet.basket.map(item => [item.id,
+        Math.max(previous[pet.id]?.[item.id] ?? 0, items[pet.id]?.[item.id] ?? 0),
+      ])),
+    ])))
+  }
   useEffect(() => {
     if (!sharedLedger || page !== 'explore') return
     const controller = new AbortController()
@@ -251,11 +291,11 @@ function App() {
       if (document.hidden || refreshing) return
       refreshing = true
       try {
-        const response = await fetch('/api/ledger', { signal: controller.signal, cache: 'no-store' })
+        const response = await fetch('/api/ledger', { signal: controller.signal })
         if (!response.ok) throw new Error()
         const data = await response.json()
         if (!controller.signal.aborted) {
-          mergeTotals(data.totals)
+          mergeTotals(data)
           setLedgerState('synced')
         }
       } catch {
@@ -265,7 +305,7 @@ function App() {
       }
     }
     refresh()
-    const interval = window.setInterval(refresh, 12000)
+    const interval = window.setInterval(refresh, 12000 + Math.random() * 2000)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
@@ -304,7 +344,7 @@ function App() {
   }
   function sponsor(pet, item) {
     submitting.current = false
-    setModal({ type: 'sponsor', pet, item, requestId: crypto.randomUUID() })
+    setModal(pendingCheckout() ?? { type: 'sponsor', pet, item, requestId: crypto.randomUUID() })
   }
   async function pay({ pet, item, requestId }, method) {
     if (submitting.current) return ''
@@ -315,8 +355,15 @@ function App() {
         setLedger(current)
         return 'This care item now exceeds the remaining goal.'
       }
+      const remaining = pet.goal - currentTotal(pet, current, {})
+      const share = careOptions(pet, remaining, currentItems(pet, current, {})).find(option => option.id === item.id)
+      const expected = item.funding === 'full' ? fullCareOption(share).price : share.price
+      if (expected !== item.price || item.price <= 0) {
+        setLedger(current)
+        return 'The remaining care budget changed. Reopen checkout to see the new amount.'
+      }
       const entry = {
-        id: 'FG-' + crypto.randomUUID().split('-')[0].toUpperCase(), petId: pet.id, petName: pet.name,
+        id: 'FG-' + requestId.toUpperCase(), petId: pet.id, petName: pet.name, itemId: item.id,
         item: item.title, partial: item.partial || false, amount: item.price, shelter: pet.shelter, method, date: new Date().toISOString(),
       }
       const next = [entry, ...current]
@@ -327,17 +374,21 @@ function App() {
     }
     try {
       if (sharedLedger) {
+        rememberCheckout({ type: 'sponsor', pet, item, requestId, method })
         const response = await fetch('/api/ledger', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ petId: pet.id, itemId: item.id, expectedAmount: item.price, funding: item.funding, method, requestId }),
         })
         const data = await response.json()
-        if (data.totals) mergeTotals(data.totals)
+        if (data.totals) mergeTotals(data)
         if (!response.ok) {
+          if (['goal', 'item', 'rate', 'conflict', 'invalid'].includes(data.error)) rememberCheckout(null)
+          if (data.error === 'item') return 'The remaining care budget changed. Reopen checkout to see the new amount.'
           if (data.error === 'goal') return 'This care item now exceeds the remaining goal.'
           if (data.error === 'rate') return 'Too many demo sponsorships. Try again in a few minutes.'
           if (data.error === 'conflict') return 'Close and reopen checkout before trying a different payment method.'
+          if (response.status >= 500) setModal({ type: 'sponsor', pet, item, requestId, method })
           return 'Shared funding is temporarily unavailable. Try again without closing this checkout.'
         }
         const entry = { ...data.receipt, shared: true }
@@ -348,12 +399,16 @@ function App() {
         }
         if (navigator.locks) await navigator.locks.request(ledgerKey, saveReceipt)
         else saveReceipt()
+        rememberCheckout(null)
         setModal({ type: 'receipt', entry })
         return ''
       }
       return navigator.locks ? await navigator.locks.request(ledgerKey, save) : save()
     } catch {
-      if (sharedLedger) return 'Shared funding is temporarily unavailable. Try again without closing this checkout.'
+      if (sharedLedger) {
+        setModal({ type: 'sponsor', pet, item, requestId, method })
+        return 'Shared funding is temporarily unavailable. Try again without closing this checkout.'
+      }
       return 'The receipt could not be saved. Check that browser storage is available.'
     } finally {
       submitting.current = false
@@ -364,7 +419,7 @@ function App() {
   if (filter === 'low') {
     const lowest = pet => {
       const remaining = pet.goal - currentTotal(pet, ledger, totals)
-      return careOptions(pet, remaining).find(item => item.price <= remaining)?.price ?? Number.MAX_VALUE
+      return Math.min(...careOptions(pet, remaining, currentItems(pet, ledger, itemTotals)).filter(item => item.price > 0).map(item => item.price), Infinity)
     }
     visible.sort((a, b) => lowest(a) - lowest(b) || b.urgency - a.urgency)
   }
@@ -411,7 +466,7 @@ function App() {
           local: 'Local demo funding · this browser only',
         }[ledgerState])}</p>
         <div className="pet-track" ref={track} tabIndex="0" aria-label={t('Swipe or use the arrow keys to browse pets')}>
-          {visible.map(pet => <PetCard key={pet.id} pet={pet} total={currentTotal(pet, ledger, totals)} onSponsor={sponsor} ledgerReady={ledgerState === 'local' || ledgerState === 'synced'} />)}
+          {visible.map(pet => <PetCard key={pet.id} pet={pet} total={currentTotal(pet, ledger, totals)} itemTotals={currentItems(pet, ledger, itemTotals)} onSponsor={sponsor} ledgerReady={ledgerState === 'local' || ledgerState === 'synced'} />)}
         </div>
       </section>
       <section className="transparency"><span className="dialog-icon"><ShieldCheck size={24} /></span><div><h2>{t('Follow every ringgit')}</h2><p>{t('100% of each simulated care item is allocated to the shelter or rescuer listed on the pet’s profile.')}</p><Flow /></div><button className="secondary-button" onClick={() => setModal({ type: 'how' })}><CircleHelp size={16} /> {t('How it works')}</button></section>

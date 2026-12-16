@@ -4,9 +4,11 @@ import { itemIcons } from './care-icons'
 import { evaluatePet, modelEvaluation } from './model'
 import { useLanguage } from './i18n'
 import { careOptions } from './ledger-options'
+import PayoutReview from './PayoutReview'
 
 const startingInput = { age: 24, kind: 'Dog', vaccination: 1, injury: 1, stay: 45 }
 const fundingScenarios = [
+  { label: 'Low-conversion scenario', conversion: 0.5, average: 10 },
   { label: 'Conservative scenario', conversion: 2, average: 20 },
   { label: 'Target scenario', conversion: 5, average: 25 },
 ]
@@ -117,6 +119,7 @@ export default function Dashboard({ onBack }) {
         </dl>
         <p className="cost-note">{t('Care funding goes to rescuers in the simulation. The estimate assumes the deployment stays within the hosting free tier.')}</p>
       </section>
+      <PayoutReview />
     </div>
   </main>
 }
