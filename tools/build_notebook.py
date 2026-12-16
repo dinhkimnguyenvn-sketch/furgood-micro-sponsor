@@ -7,6 +7,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 trainer = (ROOT / "tools/train_model.py").read_text(encoding="utf-8")
 shared = trainer[trainer.index("CSV_MEMBER ="):trainer.index("\ndef main():")].strip()
+audit = (ROOT / "tools/evaluate_photo_calibration.py").read_text(encoding="utf-8")
+audit_shared = audit[audit.index("PREFIX ="):audit.index('\nif __name__ == "__main__":')].strip()
 
 
 def code(source):
@@ -22,15 +24,18 @@ cells = [
     markdown("""
 # FurGood Micro-Sponsor | Adoption-risk model
 
-This notebook reproduces the LightGBM models in the browser demo. The target is whether a listing remains unadopted at day 30 after publication (historical `AdoptionSpeed >= 3`). The result helps inform care suggestions when intake information is available. Clinical care and prices in the demo follow transparent rules.
+This notebook reproduces the browser adoption models, the care-score calibration, and the offline photo experiment. The target is whether a listing remains unadopted at day 30 after publication (historical `AdoptionSpeed >= 3`). The app opens a 30-day care plan for significant injury, a shelter stay of at least 30 days, or a calibrated tabular risk of at least 65%. [Open the public Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 
-**Kaggle setup.** Add the AI Fur Good competition data as a notebook input. The notebook also accepts the original [PetFinder.my Adoption Prediction competition data](https://www.kaggle.com/competitions/petfinder-adoption-prediction/data). Locally, set `FURGOOD_DATA` to the supplied ZIP or the original labeled CSV. Only the labeled training table is read, without scraping or calls to PetFinder.my. The code below is shared with the deployed model trainer.
+**Kaggle setup.** Add the AI Fur Good competition data as a notebook input and run all cells on CPU. The notebook also accepts the original [PetFinder.my Adoption Prediction competition data](https://www.kaggle.com/competitions/petfinder-adoption-prediction/data). Locally, set `FURGOOD_DATA` to the supplied ZIP or the original labeled CSV. With CSV alone, the notebook runs the adoption models and calibration. The photo experiment also needs the official image or metadata files. No cell needs Internet or credentials.
 """),
     code("""
 import csv
 import io
 import json
 import os
+import re
+import unicodedata
+from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 from zipfile import ZipFile
@@ -38,6 +43,11 @@ from zipfile import ZipFile
 import lightgbm as lgb
 import numpy as np
 from scipy.stats import rankdata
+from scipy.sparse import csr_matrix
+from scipy.sparse.linalg import svds
+from scipy.optimize import minimize
+from scipy.special import expit, logit
+from PIL import Image, ImageOps
 
 print(f"LightGBM {lgb.__version__} · NumPy {np.__version__}")
 """),
@@ -59,7 +69,7 @@ else:
         raise FileNotFoundError("Attach the AI Fur Good competition data or set FURGOOD_DATA.")
     data_path = min(candidates, key=lambda path: "petfinder-ai-fur-good" not in path.parts)
 
-features, outcomes, rescuers = read_examples(data_path)
+features, outcomes, rescuers, descriptions = read_examples(data_path)
 print(f"Eligible listings: {len(outcomes):,}; unique rescue groups: {len(np.unique(rescuers)):,}")
 print(f"Overall positive-label fraction: {outcomes.mean():.1%}")
 for species, name in [(1, "Dog"), (2, "Cat")]:
@@ -69,16 +79,16 @@ for species, name in [(1, "Dog"), (2, "Cat")]:
     markdown("""
 ## Validation
 
-Rescuer identifiers define disjoint training, tuning and final evaluation groups. The four-input LightGBM baseline uses age, species, vaccination and health. The expanded model adds 11 listing fields or derived features. Tree size and boosting rounds are selected on the tuning split and refitted on the development split. Additional masked copies of training rows teach the expanded model to route unknown optional values. Both models use the same final holdout.
+Rescuer identifiers define disjoint training, tuning and final evaluation groups. The four-input LightGBM baseline uses age, species, vaccination and health. We compare it with an 11-field tabular expansion and a text-aware blend. The blend uses tabular LightGBM, LightGBM with 16 truncated SVD coordinates, and a sparse regularized lexical classifier over TF-IDF unigrams and bigrams. Vocabulary, IDF, SVD and lexical coefficients are fitted on training data only for each fit, with blend weights and tree settings selected on the rescue-group tuning split. The same held-out rescue groups are used across versions and have been inspected during iteration. They are separate from fitting, with future temporal validation still needed.
 """),
     code("""
-artifact, model, baseline, holdout, predictions, baseline_predictions = run_experiment(features, outcomes, rescuers)
+artifact, holdout, scores, models, matrix, lexical_predictions = run_experiment(features, outcomes, rescuers, descriptions)
+baseline_predictions, tabular_predictions, predictions = scores
+model, tabular = models
 test_labels = outcomes[holdout]
 prevalence_baseline = float(outcomes[~holdout].mean())
-print(f"{'Model':<26} {'ROC AUC':>9} {'Brier':>9}")
-print(f"{'Training prevalence':<26} {0.5:>9.4f} {np.mean((test_labels - prevalence_baseline) ** 2):>9.4f}")
-print(f"{'Four-input LightGBM':<26} {auc(test_labels, baseline_predictions):>9.4f} {np.mean((test_labels - baseline_predictions) ** 2):>9.4f}")
-print(f"{'Expanded LightGBM':<26} {auc(test_labels, predictions):>9.4f} {np.mean((test_labels - predictions) ** 2):>9.4f}")
+print(f"Constant prevalence · ROC AUC 0.5000 · Brier {np.mean((test_labels - prevalence_baseline) ** 2):.4f}")
+print("Blend weights (tabular, SVD trees, lexical):", artifact["blend"])
 print(json.dumps(artifact["evaluation"], indent=2))
 """),
     markdown("""
@@ -87,7 +97,8 @@ print(json.dumps(artifact["evaluation"], indent=2))
 The fixed threshold below is for diagnosis only. False positives are listings the model flags as higher risk despite adoption by day 30. False negatives are listings below that threshold that remained unadopted. Slice estimates are descriptive, with greater uncertainty for smaller groups. These historical listing signals can reflect earlier placement practices and may shift over time. Shelter duration is outside the historical inputs and is used by the product only for care suggestions.
 """),
     code("""
-test_features = features[holdout]
+test_features = matrix[holdout]
+short_description = test_features[:, len(ALL_FEATURES)-1] < 80
 print(f"{'Slice':<18} {'n':>6} {'ROC AUC':>9} {'Brier':>8} {'False +':>8} {'False -':>8}")
 for label, mask in [
     ("All", np.ones(len(test_labels), dtype=bool)),
@@ -95,21 +106,26 @@ for label, mask in [
     ("Cats", test_features[:, 1] == 2),
     ("Under 12 months", test_features[:, 0] < 12),
     ("12+ months", test_features[:, 0] >= 12),
+    ("Short description", short_description),
+    ("Young cats, >=3 photos, short text", (test_features[:, 1] == 2) & (test_features[:, 0] < 12) & (test_features[:, 11] >= 3) & short_description),
 ]:
     truth, scores = test_labels[mask], predictions[mask]
     high = scores >= 0.5
-    print(f"{label:<18} {len(truth):>6} {auc(truth, scores):>9.4f} {np.mean((truth - scores) ** 2):>8.4f} "
+    slice_auc = f"{auc(truth, scores):.4f}" if np.unique(truth).size == 2 else "n/a"
+    print(f"{label:<18} {len(truth):>6} {slice_auc:>9} {np.mean((truth - scores) ** 2):>8.4f} "
           f"{np.sum(high & ~truth):>8} {np.sum(~high & truth):>8}")
 
 partial = test_features.astype(float)
-partial[:, 4::2] = np.nan
-partial_predictions = model.predict(partial)
+partial[:, 4:len(ALL_FEATURES)-1:2] = np.nan
+tab_weight, svd_weight, word_weight = artifact["blend"]
+partial_predictions = (tab_weight * tabular.predict(partial[:, :len(ALL_FEATURES)])
+                       + svd_weight * model.predict(partial) + word_weight * lexical_predictions)
 print(f"Illustrative partial-field ROC AUC: {auc(test_labels, partial_predictions):.4f}")
 """),
     markdown("""
 ## Export and browser compatibility
 
-The website evaluates the compact tree JSON entirely in JavaScript. The following independent traversal checks exported tree thresholds, leaf values and missing branches against LightGBM. The repository training command additionally runs the production JavaScript implementation on the same parity cases. The notebook exports only model weights and aggregate metrics.
+The website evaluates the tree JSON, TF-IDF projection and sparse lexical weights entirely in JavaScript. The following independent traversal checks exported tree thresholds, leaf values and missing branches against LightGBM. The repository training command additionally runs the production JavaScript tokenizer and blend on the same held-out descriptions and masked-field fixtures. The notebook exports weights, vocabulary and aggregate metrics. It does not export raw descriptions.
 """),
     code("""
 def evaluate_export(trees, row):
@@ -127,16 +143,41 @@ def evaluate_export(trees, row):
     return 1 / (1 + np.exp(-score))
 
 for trees, rows, expected in [
-    (artifact["trees"], test_features, predictions),
     (artifact["baselineTrees"], test_features[:, :4], baseline_predictions),
-    (artifact["trees"], partial[:100], partial_predictions[:100]),
+    (artifact["tabularTrees"], test_features[:, :len(ALL_FEATURES)], tabular_predictions),
 ]:
     actual = [evaluate_export(trees, row) for row in rows]
     np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12)
 
+for rows, words, expected in [
+    (test_features, lexical_predictions, predictions),
+    (partial[:100], lexical_predictions[:100], partial_predictions[:100]),
+]:
+    actual = [
+        tab_weight * evaluate_export(artifact["tabularTrees"], row)
+        + svd_weight * evaluate_export(artifact["trees"], row)
+        + word_weight * word
+        for row, word in zip(rows, words)
+    ]
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-12)
+
 result_path = Path("model.json")
 result_path.write_text(json.dumps(artifact, separators=(",", ":")) + "\\n", encoding="utf-8")
-print(f"Verified {2 * len(test_features) + 100:,} predictions; exported {result_path.stat().st_size:,} bytes.")
+print(f"Verified {3 * len(test_features) + 100:,} predictions; exported {result_path.stat().st_size:,} bytes.")
+"""),
+    markdown("""
+## Care-score calibration and photo experiment
+
+Fit Platt scaling on development predictions produced out of fold by rescue group, then evaluate the calibrated scores once against the same held-out rescue groups. The browser uses the calibrated tabular score for the care threshold while keeping the text model as a separate adoption estimate. The image experiment compares trees with and without features derived from the first official photo and its metadata using the same split and tree settings. The visual features stayed out of the deployed score.
+"""),
+    code(audit_shared),
+    code("""
+audit_result = run_photo_calibration(data_path, artifact)
+print(json.dumps(audit_result, indent=2))
+calibration = audit_result["calibration"]
+Path("care-calibration.json").write_text(
+    json.dumps({key: calibration[key] for key in ("slope", "intercept")}, indent=2) + "\\n", encoding="utf-8"
+)
 """),
 ]
 

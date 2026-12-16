@@ -1,12 +1,11 @@
 # FurGood Micro-Sponsor | Demo walkthrough
 
-Target runtime 1:30–2:00. Use English captions and capture the actual app at desktop size. Keep its demonstration mode clear throughout.
+English-captioned walkthrough. Session A and Session B have separate browser storage and use the same isolated demo ledger. The recording uses the current public build's Worker with a fresh database so the demonstration does not change the shared public campaign. The website and public ledger can be exercised separately by judges.
 
 | Time | Show | Narration |
 | --- | --- | --- |
-| 0:00–0:12 | Open the homepage. | “FurGood lets supporters pay for a specific rescue-care expense. They see what the pet needs, the amount, and who would receive it.” |
-| 0:12–0:30 | Filter by urgency, then select Max’s deworming item. | “I’ll find an urgent listing and choose Max’s RM10 deworming treatment. Each profile has a care basket and a funding goal.” |
-| 0:30–0:48 | Show checkout, select a method, then confirm. Open the receipt and show the updated balance. | “The demo simulates checkout and displays the designated shelter. It records the sponsorship in this browser and creates a shareable receipt. No money moves.” |
-| 0:48–1:11 | Open the Judge & Shelter Dashboard. Change the pet’s age and enter an optional listing detail. Run scoring and show the result. | “A rescuer can score a new intake. Four inputs drive the basic model, and optional listing details activate the expanded model. The generated care basket appears instantly.” |
-| 1:11–1:27 | Show holdout metrics and operating-cost simulator. | “On 2,848 listings from held-out rescue groups, ROC AUC rose from 0.6341 to 0.6967. The model runs in the browser. Under our free-tier and conversion assumptions, 1,000 active users could raise RM1,250 per month in gross care funding.” |
-| 1:27–1:35 | Show the notebook and repository links, once public. | “The notebook explains training, validation, errors, and model export. Open the dashboard to try another intake yourself.” |
+| Opening | Show both profiles at RM185. | “Two independent browser sessions open the same rescue campaign. Max has a significant injury, so he qualifies for the 30-day care plan.” |
+| Partial contribution | Session A chooses RM10 for Max’s RM50 injury examination, confirms and shows the receipt. | “No money moves. Session B sees the new RM195 balance automatically.” |
+| Full sponsorship | Session B chooses the full RM50 option, confirms and shows the receipt. | “Session A now sees RM245. Reload Session B to verify the balance persists.” |
+| Fresh intake | Session A opens the dashboard, enters new details and scores the listing. | “LightGBM and text features run in the browser. The page explains the selected care plan.” |
+| Validation and cost | Show holdout metrics and the cost simulator. | “ROC AUC was 0.6341, 0.6967 and 0.6999 across the three modes. At 1,000 active users monthly, the conservative and target scenarios project RM400 and RM1,250 in gross care funding.” |

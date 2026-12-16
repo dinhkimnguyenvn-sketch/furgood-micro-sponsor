@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Hồ sơ đọc trực tiếp về FurGood Micro-Sponsor, tính năng, đánh giá LightGBM và giới hạn của bản demo.">
+    <title>FurGood Micro-Sponsor – Hồ sơ review</title>
+    <style>
+      body { max-width: 46rem; margin: 3rem auto; padding: 0 1.25rem; background: #f7f9f3; color: #1b3023; font: 1rem/1.6 system-ui, sans-serif; }
+      h1, h2 { line-height: 1.25; }
+      a { color: #245d39; text-underline-offset: .2em; }
+      li { margin-block: .4rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>FurGood Micro-Sponsor</h1>
+      <p>FurGood là bản demo gây quỹ kỹ thuật số cho PetFinder.my và cộng đồng cứu hộ thú cưng tại Malaysia. Người ủng hộ chọn một khoản chăm sóc cụ thể theo từng hồ sơ, chẳng hạn thuốc tẩy giun, thức ăn hoặc khám chấn thương. Tất cả hồ sơ thú cưng là dữ liệu mẫu và tất cả thanh toán đều mô phỏng.</p>
+      <p><a href="./">Mở website</a> · <a href="./#dashboard">Dashboard giám khảo</a> · <a href="./api/ledger">Số dư mô phỏng dạng JSON</a></p>
+
+      <h2>Luồng ủng hộ và sổ quỹ</h2>
+      <ul>
+        <li>Gallery hiển thị 12 hồ sơ, với bộ lọc theo loài, độ khẩn cấp và chi phí. Thẻ có tình trạng tiêm chủng, triệt sản và số ngày ở trạm. Trường thiếu hiện là “Chưa rõ”.</li>
+        <li>Người dùng có thể góp một phần tối đa RM10 hoặc tài trợ trọn hạng mục nếu mục tiêu còn đủ. Các phương thức mô phỏng gồm Touch ’n Go, GrabPay, thẻ và PayPal Sandbox.</li>
+        <li>Cloudflare D1 lưu số tiền mô phỏng tập trung. Máy chủ kiểm tra giá, mục tiêu, lượt gửi lặp và giới hạn tốc độ. Hai trình duyệt độc lập đã thấy số tiền của Olive tăng từ RM60 lên RM70 và còn giữ sau khi tải lại. API đọc công khai chỉ trả tổng tiền tăng thêm theo mã hồ sơ. Biên nhận lưu trong trình duyệt người ủng hộ.</li>
+      </ul>
+
+      <h2>Ví dụ kiểm tra với Max</h2>
+      <p>Max có Urgency 96/100 và Adoption Risk 59%. Điểm khẩn cấp mô tả nhu cầu chăm sóc, còn điểm nhận nuôi ước tính khả năng vẫn chưa được nhận nuôi sau 30 ngày kể từ lúc đăng. Chấn thương nghiêm trọng mở kế hoạch nuôi tạm 30 ngày ngay cả khi rủi ro nhận nuôi thấp hơn 65%. Hai điều kiện khác là ở trạm đủ 30 ngày hoặc điểm chăm sóc đã hiệu chuẩn đạt 65%. Món khám chấn thương của Max có lựa chọn RM10 và RM50.</p>
+
+      <h2>Mô hình và kết quả đánh giá</h2>
+      <p>LightGBM được huấn luyện ngoại tuyến từ tập PetFinder.my trong ZIP cuộc thi. Dữ liệu được tách theo nhóm cứu hộ. Trên 2.848 hồ sơ đánh giá, ROC AUC là 0,6341 với bốn trường, 0,6967 với dữ liệu bảng mở rộng và 0,6999 khi thêm nội dung mô tả. Bản dùng để mở giỏ được hiệu chuẩn riêng: Brier giảm từ 0,2214 xuống 0,2207. Thử nghiệm ảnh làm AUC giảm, nên ảnh gốc chưa được dùng trong điểm triển khai. Dashboard suy luận ngay trong trình duyệt.</p>
+
+      <h2>Chi phí và giới hạn</h2>
+      <p>Ở 1.000 người dùng mỗi tháng, hai kịch bản giả định là RM400 (2% × RM20) và RM1.250 (5% × RM25). Chưa có dòng tiền thật, dữ liệu chuyển đổi thật hoặc đối soát hóa đơn triển khai thật. Các số trên là kịch bản, chưa phải tiền gây quỹ thực tế.</p>
+    </main>
+  </body>
+</html>

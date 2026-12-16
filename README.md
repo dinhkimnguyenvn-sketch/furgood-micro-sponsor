@@ -2,7 +2,7 @@
 
 Ứng dụng React + Tailwind dành cho PetFinder.my và cộng đồng cứu hộ tại Malaysia. Giao diện hỗ trợ tiếng Anh, tiếng Việt, tiếng Mã Lai, tiếng Trung giản thể và tiếng Tây Ban Nha. Bộ chọn ở thanh điều hướng lưu ngôn ngữ trong trình duyệt. Giá trị tài trợ dùng đơn vị RM ở mọi ngôn ngữ.
 
-[Website công khai](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Dashboard giám khảo](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard) · [Notebook tái lập mô hình](submission/furgood-adoption-model.ipynb) · [Bản nháp Writeup](submission/writeup.md)
+[Demo công khai](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Notebook tái lập mô hình](submission/furgood-adoption-model.ipynb) · [Bản nháp Writeup](submission/writeup.md)
 
 ## Chạy ứng dụng
 
@@ -13,11 +13,14 @@ pnpm dev
 
 Chạy `pnpm build` để tạo thư mục `dist/` cho static hosting, hoặc `pnpm preview` để kiểm tra bản build trên máy. Dashboard có thể mở trực tiếp bằng `#dashboard`.
 
+[Cấu hình Netlify](netlify.toml) triển khai bản tĩnh, với sổ quỹ mô phỏng cục bộ. Bản đồng bộ công khai dùng `pnpm run build:worker`, triển khai `dist/server/index.js` dưới dạng Cloudflare Worker và áp dụng [migration D1](drizzle/0000_furgood_ledger.sql) với binding `DB`. Chạy `pnpm run test:ledger` để kiểm tra sổ quỹ trên Node.js 24.
+
 ## Luồng demo
 
 - Vuốt trên điện thoại hoặc dùng mũi tên để duyệt 12 hồ sơ mẫu. Có thể lọc chó/mèo, sắp theo độ khẩn cấp hoặc giá vật phẩm đang mở thấp nhất.
-- Chọn một vật phẩm trong Smart Care-Basket, chọn phương thức và xác nhận. Cả bốn phương thức, kể cả PayPal Sandbox, được mô phỏng trong ứng dụng. Ứng dụng cập nhật số tiền, ghi biên nhận vào bộ nhớ trình duyệt và mô phỏng phân bổ 100% cho đơn vị cứu hộ.
-- Ban giám khảo có thể nhập thông số ở trang Dashboard và thay đổi lượt truy cập, tỷ lệ ủng hộ hoặc mức ủng hộ trung bình để xem ước tính gây quỹ. Hosting giả định sử dụng gói static edge miễn phí.
+- Trong Smart Care-Basket, người ủng hộ có thể góp một phần tối đa RM10 hoặc tài trợ đủ hạng mục nếu chiến dịch còn đủ hạn mức. Cả bốn phương thức đều mô phỏng. Trên website công khai, D1 lưu số dư tập trung, còn biên nhận lưu ở trình duyệt. API kiểm tra hạn mức, chống ghi trùng và giới hạn lượt ghi.
+- Chấn thương nghiêm trọng, ít nhất 30 ngày ở trạm hoặc điểm bảng hiệu chuẩn từ 65% đều có thể mở hạng mục nuôi tạm 30 ngày. Thẻ hiển thị lý do áp dụng, tình trạng tiêm chủng, triệt sản và số ngày ở trạm. Các trường thiếu hiển thị là chưa rõ. Tình trạng ở trạm đổi kế hoạch chăm sóc mà không đổi dự báo tính từ ngày đăng.
+- Trình mô phỏng hiển thị kịch bản bảo thủ RM400 và kịch bản mục tiêu RM1.250 trên 1.000 người dùng mỗi tháng. Ngân sách sổ quỹ liên thiết bị là kịch bản cho giai đoạn thử nghiệm production.
 
 ## Mô hình và dữ liệu
 
@@ -25,10 +28,12 @@ Chạy `pnpm build` để tạo thư mục `dist/` cho static hosting, hoặc `p
 
 Mô hình cơ bản dùng tuổi, loài, tiêm chủng và chấn thương. Khi nhập thêm chi tiết hồ sơ, dashboard dùng mô hình mở rộng với 11 trường bổ sung gồm giới tính, kích cỡ trưởng thành, độ dài lông, tẩy giun, triệt sản, số thú cưng, phí nhận nuôi, số ảnh, số video, chỉ dấu lai hoặc nhiều giống, và độ dài mô tả. Cây đã xuất có nhánh cho trường còn thiếu. Chế độ nhập cơ bản và các hồ sơ mẫu hiện có dùng mô hình bốn trường.
 
-Mô hình mở rộng đạt ROC AUC **0,6967** so với **0,6341** của mô hình cơ bản trên cùng 2.848 hồ sơ đánh giá. Mức này đo trên hồ sơ có các trường bổ sung trong dữ liệu đánh giá. Script chọn cấu hình và số cây trên một tập xác thực theo nhóm cứu hộ nằm trong phần phát triển, sau đó huấn luyện lại trên 12.145 hồ sơ. Tập đánh giá được giữ riêng.
+Khi có mô tả, dashboard trộn mô hình bảng, LightGBM với 16 thành phần SVD trên TF-IDF, và bộ phân loại từ/cụm từ có regularization. Từ vựng, IDF và trọng số được khớp từ dữ liệu huấn luyện tương ứng với từng bước. Mô hình văn bản đạt ROC AUC **0,6999**, so với **0,6967** của mô hình bảng và **0,6341** của mô hình cơ bản trên cùng 2.848 hồ sơ đánh giá. Brier và LogLoss của mô hình bảng vẫn thấp hơn. Script chọn cấu hình và trọng số trộn trên tập xác thực tách theo nhóm cứu hộ, sau đó huấn luyện lại trên 12.145 hồ sơ phát triển.
 
-Mức tiêm chủng một phần được ánh xạ vào nhóm chưa rõ vì bộ dữ liệu có ba mức đã tiêm, chưa tiêm và chưa rõ. Số ngày ở trạm là đầu vào của quy tắc gợi ý chăm sóc. Bộ Pawpularity có nhãn mức độ thu hút của ảnh và nằm ngoài luồng dự báo nhận nuôi. Giao diện duyệt thú cưng tải điểm và giỏ chăm sóc đã tính sẵn từ `src/pets.json`. Dashboard chạy cả hai mô hình trực tiếp trên trình duyệt.
+Mức tiêm chủng một phần được ánh xạ vào nhóm chưa rõ vì bộ dữ liệu có ba mức đã tiêm, chưa tiêm và chưa rõ. Số ngày ở trạm là đầu vào của quy tắc gợi ý chăm sóc. Bộ Pawpularity có nhãn mức độ thu hút của ảnh và nằm ngoài luồng dự báo nhận nuôi. Dữ liệu về ảnh và video trong mô hình là số lượng tệp. Giao diện duyệt thú cưng tải điểm và giỏ chăm sóc đã tính sẵn từ `src/pets.json`. Dashboard chạy cả ba chế độ trực tiếp trên trình duyệt.
 
-Để tái tạo mô hình, dùng Node.js 22 trở lên và Python với `lightgbm==4.6.0`, `numpy==2.2.6` và `scipy==1.15.3`. Chạy `python tools/train_model.py "đường/dẫn/petfinder-ai-fur-good.zip"`. Script đọc trực tiếp CSV trong ZIP, đối chiếu xác suất JavaScript với LightGBM trên toàn bộ tập đánh giá cho cả hai mô hình và 100 ca thiếu trường, rồi tính lại giỏ chăm sóc cho 12 hồ sơ mẫu. Kết quả đánh giá nằm trong trường `evaluation` của `src/model.json`. Website đã build chỉ cần máy chủ tệp tĩnh.
+Để tái tạo mô hình, dùng Node.js 24 và Python với `lightgbm==4.6.0`, `numpy==2.2.6` và `scipy==1.15.3`. Chạy `python tools/train_model.py "đường/dẫn/petfinder-ai-fur-good.zip"`. Script đọc trực tiếp CSV trong ZIP và đối chiếu 8.644 xác suất giữa JavaScript với mã tham chiếu Python trên cả ba chế độ, gồm 100 ca thiếu trường. Sau đó script tính lại giỏ chăm sóc cho 12 hồ sơ mẫu. Kết quả đánh giá nằm trong trường `evaluation` của `src/model.json`. Website đã build chỉ cần máy chủ tệp tĩnh.
+
+Để tái lập thử nghiệm hiệu chuẩn và ảnh, cài thêm Pillow rồi chạy `python tools/evaluate_photo_calibration.py "đường/dẫn/petfinder-ai-fur-good.zip"`. Thêm `--write-calibration` để xuất hệ số cho dashboard và chạy `node tools/precompute.mjs --catalog-only` để cập nhật giỏ mẫu. Đặc trưng ảnh được đánh giá ngoại tuyến, còn mô hình với ảnh chưa được triển khai vì làm giảm AUC trên tập đánh giá.
 
 Ảnh hồ sơ lấy từ [Unsplash](https://unsplash.com/), với mã ảnh trong từng hồ sơ. Ảnh banner chụp một chú chó từ trạm cứu hộ trong lúc đi dạo. [Ảnh của Angela Handfest trên Unsplash](https://unsplash.com/photos/a-close-up-of-a-dog-looking-up-at-the-camera-MF0ZGVdWxkM). Các tên, tình trạng và khoản gây quỹ trong hồ sơ là dữ liệu minh họa.

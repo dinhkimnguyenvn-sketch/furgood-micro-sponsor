@@ -1,0 +1,2 @@
+ALTER TABLE sponsorships ADD COLUMN extra_amount INTEGER NOT NULL DEFAULT 0
+  CHECK (extra_amount BETWEEN 0 AND 490);

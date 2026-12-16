@@ -1,8 +1,11 @@
 # FurGood Micro-Sponsor
 
-[Open the public demo](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Try a new intake](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard)
+**Submission draft.**
 
-**Submission draft.** Add the public Kaggle Notebook, GitHub repository, and YouTube links before submitting.
+- **Live demo:** [FurGood on Sites](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
+- **Public source:** GitHub publication pending.
+- **Reproducible model:** Kaggle publication pending. [Notebook file](furgood-adoption-model.ipynb).
+- **Demo video:** YouTube publication pending. [Local video](media/furgood-demo.mp4).
 
 ## What FurGood does
 
@@ -12,18 +15,41 @@ People may want to help an animal in a shelter without knowing how much to give 
 
 The supporter pays the listed care-item amount. In a production deployment, each approved shelter or independent rescuer would have a verified payout account. A payment provider would collect the supporter’s payment into that account or route the verified payout to it, with PetFinder.my connecting the profile to the approved beneficiary. FurGood proposes that 100% of the listed item amount goes to the beneficiary, with provider fees separately sponsored or disclosed before confirmation. The prototype charges no platform fee.
 
-All checkout options in this submission are simulations, including Touch ’n Go, GrabPay, cards, and PayPal Sandbox. The prototype displays the simulated allocation, updates the funding bar in the browser, and issues a shareable demo receipt. It does not collect payment details, move funds, or synchronize balances between different devices. The items represent rescue-care expenses and involve no inventory, fulfilment, or delivery workflow.
+All checkout options are simulations, including Touch ’n Go, GrabPay, cards, and PayPal Sandbox. The public demo writes contributions to a shared Cloudflare D1 ledger. The server checks the care item and amount against the catalogue, applies the campaign cap atomically, deduplicates retries, and limits submissions. Browsers refresh aggregate balances every 12 seconds while the gallery is visible. Receipts stay with the contributing browser, and a public ledger read only exposes totals. A two-browser test showed Olive's balance rise from RM60 to RM70 and persist after reload. No money moves and the application does not collect payment credentials. Care items represent rescue expenses without inventory or delivery.
 
 ## How the model works and what we validated
 
-We use the official PetFinder.my Adoption Prediction training table supplied in the hackathon data archive. The target is still being unadopted 30 days after listing. The baseline uses age, species, vaccination status, and health. The expanded model adds 11 listing features, including sex, size, coat length, care status, media counts, adoption fee, and description length. The dashboard uses the baseline for a basic intake and the expanded model when optional listing details are present. Time in shelter affects care suggestions, as historical intake records lack that field. Care-item prices and treatment options follow explicit rules.
+We use the official PetFinder.my Adoption Prediction training table supplied in the hackathon data archive. The target is still being unadopted 30 days after listing. The baseline uses age, species, vaccination status, and health. The tabular model adds 11 listing features, including media counts and description length. When a description is supplied, the browser also uses TF-IDF word features. The expanded model combines tabular trees, trees using SVD text coordinates, and a regularized lexical classifier. Photo and video counts are metadata. The model does not analyse image pixels.
 
-We separate listings by rescue group to keep related profiles out of both the development and final evaluation sets. We select tree size and boosting rounds on a separate grouped validation split, then refit using 12,145 development listings. On the same 2,848 held-out listings, ROC AUC increased from 0.6341 to 0.6967, and Brier score improved from 0.2367 to 0.2214. The notebook reports errors for dogs, cats, younger and older pets, and tests partially missing listing fields. The repository checks predictions from the JavaScript runtime against LightGBM on 5,796 cases.
+We group by `RescuerID` so listings from a rescuer do not cross splits. Vocabulary, IDF, SVD, and lexical coefficients are fitted on training records only. We select tree settings and blend weights on the grouped tuning split, refit on 12,145 development listings, then evaluate on 2,848 listings from held-out rescuers. We have inspected those results during iteration, so a fresh temporal cohort is the next test of generalization. The source also verifies the JavaScript port against the reference predictions, including descriptions and missing optional fields.
 
-The model captures patterns in historical listings and has limited discrimination. It can overestimate risk for some pets and miss others. Scores should support a rescuer’s judgment and care planning. We use the official offline files, with no scraping or requests to the live PetFinder.my platform.
+| Model | ROC AUC ↑ | Brier ↓ | Log loss ↓ | Browser median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Four-input LightGBM | 0.6341 | 0.2367 | 0.6661 | <0.1 / 0.1 ms |
+| Expanded tabular LightGBM | 0.6967 | **0.2214** | **0.6337** | 0.1 / 0.3 ms |
+| Expanded model with description | **0.6999** | 0.2224 | 0.6363 | 0.5 / 0.9 ms |
+
+The description model adds 0.0032 AUC over the tabular model, with slightly worse probability error. The JavaScript and Python pipelines matched on **8,644** predictions across all three modes, including 100 cases with missing fields. Latency is from 100 timed inferences per mode in desktop Edge, after 30 warm-up calls on a synthetic intake. It includes text processing and scoring, while initial asset transfer is separate. The app loads the model bundle with the dashboard.
+
+The text model reached AUC 0.7180 for dogs and 0.6683 for cats. For cats under 12 months with at least three photos and descriptions shorter than 80 characters, AUC was 0.6000 on 94 listings. This slice motivates validation with a larger cohort. It does not identify the cause of the errors.
+
+In a separate experiment, we measured luminance, contrast, dark and bright clipping, edges and aspect ratio from the first original photo, plus crop and animal-label confidence from the supplied metadata. Both sources were available for 14,652 listings. With the same grouped split and tree settings, adding these features reduced AUC from 0.6963 to 0.6928. It also reduced AUC from 0.6135 to 0.5748 on the 94-listing kitten slice. We retained the image experiment for review and excluded those features from the deployed score. This is a test of simple image features for **adoption timing**. It does not measure the effect of image quality on donations.
+
+## From prediction to a care item
+
+The basket uses a Platt-calibrated tabular score for the 65% trigger when listing details are available. Calibration was fitted on four rescue-group folds within development data. On the held-out set, Brier fell from 0.2214 to 0.2207 and log loss from 0.6337 to 0.6321. ROC AUC stayed at 0.6967 because the mapping preserves ranking. The text score remains a separate adoption estimate. The calibration test represents the historical tabular input distribution, so reliability with sparse intake fields still needs validation.
+
+The basket offers 30-day foster care when a significant injury is reported, after 30 days in the shelter, or at a calibrated care score of at least 65%. The injury route covers cases such as Max, whose 96/100 urgency and 59% adoption risk answer different questions. The shelter-duration rule changes the care plan while the adoption estimate stays anchored to listing day. Pet cards show vaccination, sterilization, and days in shelter, with unknown fields marked explicitly. A supporter can fund an entire item or select a contribution of up to RM10. For example, an RM50 examination can be funded in one action or split into RM10 contributions, subject to the remaining campaign budget.
 
 ## Operating cost and viability
 
-At 1,000 monthly active users, 5% conversion, and RM25 per sponsorship, the estimate is **RM1,250 in monthly gross care funding**. Static hosting is budgeted at **US$0 per month** within a free tier. Model inference is **US$0.00 per 1,000 active users** because the browser evaluates bundled LightGBM trees. These are projected costs and funding, with payment processing and production fraud-monitoring costs excluded. The estimate represents money directed to rescue care, not FurGood revenue.
+| Monthly scenario at 1,000 active users | Conversion | Average contribution | Gross care funding |
+| --- | ---: | ---: | ---: |
+| Conservative | 2% | RM20 | RM400 |
+| Target | 5% | RM25 | RM1,250 |
 
-The current demo checks the remaining goal and coordinates writes between tabs on the same browser. For real payments we would make the server ledger authoritative, verify provider webhook signatures, deduplicate payment events using provider transaction IDs, and apply per-session and per-identity rate limits. Repeated or suspicious charges would trigger checkout challenges and manual review. Beneficiary verification and refunds would be handled by the approved operator and payment provider.
+Both conversion rates are planning assumptions. Static hosting is budgeted at US$0 within Netlify's free-tier allowance, and running the bundled model adds US$0.00 in per-inference API charges per 1,000 active users. The shared ledger is a production design, with a US$0 free-tier assumption and a US$5 monthly sensitivity case. At an illustrative RM4.50 per US dollar, US$5 equals RM22.50. That is 5.63% of conservative funding and 1.80% of target funding. Payment processing, fraud tooling, and any paid hosting upgrades are outside this estimate. [Netlify pricing](https://www.netlify.com/pricing/) · [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+
+The server ledger is authoritative for demo contributions. For real payments, a pilot would add signed provider webhooks, unique payment-event IDs, verified beneficiary accounts, and reconciliation before releasing funds. An independent rescuer would submit a clinic quote or invoice for review. A reviewer would confirm its reference and amount with the clinic and check for reuse. A new beneficiary would start with low payout limits and manual approval. Higher limits would depend on verified invoices and reconciled payment history, with pending holds and review for discrepancies.
+
+The datasets contain no eligible donor exposures or verified payments. A donor propensity model or claim of improved conversion would be premature. An opt-in pilot could randomize supporters between full-item checkout and RM10 shares while holding the care inventory constant. We would compare verified gross funding per exposed visitor, completion rates, refunds, and abuse before tuning the care cutoff or training on donor behaviour.

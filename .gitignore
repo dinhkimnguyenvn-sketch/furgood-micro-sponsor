@@ -3,3 +3,4 @@ dist/
 *.local
 .pnpm-store/
 .model-build/
+__pycache__/

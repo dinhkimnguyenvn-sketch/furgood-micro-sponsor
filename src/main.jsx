@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity, ArrowDown, ArrowDownUp, ArrowLeft, ArrowRight, ArrowUpRight, Banknote,
+  ArrowDown, ArrowDownUp, ArrowRight, ArrowUpRight, Banknote,
   Cat, Check, ChevronLeft, ChevronRight, CircleHelp, CreditCard, Dog, Download,
-  FlaskConical, Globe, Heart, HeartHandshake, Landmark, MapPin, PawPrint, Pill, ReceiptText,
-  Share2, ShieldCheck, Soup, Sparkles, Wallet, X, Zap,
+  FlaskConical, Globe, Heart, HeartHandshake, Landmark, MapPin, PawPrint, ReceiptText,
+  Share2, ShieldCheck, Sparkles, Wallet, X, Zap,
 } from 'lucide-react'
-import { evaluatePet, modelEvaluation, pets } from './model'
+import pets from './pets.json'
+import { itemIcons } from './care-icons'
+import { careOptions, fullCareOption } from './ledger-options'
 import { initialLanguage, LanguageContext, languages, rememberLanguage, translator, useLanguage } from './i18n'
 import { petStory } from './pet-stories'
 import './styles.css'
@@ -17,7 +19,7 @@ const paymentMethods = [
   { name: 'Bank card', icon: CreditCard },
   { name: 'PayPal Sandbox', icon: Banknote },
 ]
-const itemIcons = { pill: Pill, food: Soup, vet: Activity }
+const Dashboard = lazy(() => import('./Dashboard'))
 const filters = [
   { id: 'all', label: 'All pets', icon: PawPrint },
   { id: 'urgent', label: 'Most urgent', icon: Zap },
@@ -26,21 +28,8 @@ const filters = [
   { id: 'low', label: 'Lowest cost', icon: ArrowDownUp },
 ]
 const ledgerKey = 'furgood-receipts-v1'
-const startingInput = { age: 24, kind: 'Dog', vaccination: 1, injury: 1, stay: 45 }
-const yesNo = [[1, 'Yes'], [2, 'No'], [3, 'Unsure']]
-const listingFields = [
-  ['gender', 'Sex', [[1, 'Male'], [2, 'Female'], [3, 'Mixed group']]],
-  ['maturity', 'Adult size', [[1, 'Small'], [2, 'Medium'], [3, 'Large'], [4, 'Extra large']]],
-  ['fur', 'Coat length', [[1, 'Short'], [2, 'Medium'], [3, 'Long']]],
-  ['dewormed', 'Dewormed', yesNo],
-  ['sterilized', 'Spayed or neutered', yesNo],
-  ['mixedBreed', 'Mixed or multiple breeds', [[1, 'Yes'], [0, 'No']]],
-  ['quantity', 'Pets in listing', null, '1'],
-  ['fee', 'Adoption fee (RM)', null, '0', '0.01'],
-  ['photos', 'Number of photos', null, '0'],
-  ['videos', 'Number of videos', null, '0'],
-]
 const base = import.meta.env.BASE_URL
+const sharedLedger = import.meta.env.VITE_FURGOOD_LEDGER === 'shared'
 
 function readLedger() {
   try {
@@ -51,14 +40,9 @@ function readLedger() {
   }
 }
 
-function currentTotal(pet, ledger) {
-  return ledger.reduce((sum, entry) => entry.petId === pet.id ? sum + entry.amount : sum, pet.raised)
-}
-
-function careOptions(pet, remaining) {
-  if (remaining <= 0 || pet.basket.some(item => item.price <= remaining)) return pet.basket
-  const first = pet.basket[0]
-  return [{ ...first, partial: true, price: remaining }, ...pet.basket.slice(1)]
+function currentTotal(pet, ledger, totals) {
+  if (sharedLedger) return pet.raised + (totals[pet.id] ?? 0)
+  return ledger.reduce((sum, entry) => entry.petId === pet.id && !entry.shared ? sum + entry.amount : sum, pet.raised)
 }
 
 function careLabel(t, title, partial) {
@@ -72,7 +56,7 @@ function Logo() {
   return <span className="brand"><span className="brand-mark"><PawPrint size={21} strokeWidth={2.4} /></span><span><strong>FurGood<span>.</span></strong><small>MICRO-SPONSOR</small></span></span>
 }
 
-function PetCard({ pet, total, onSponsor }) {
+function PetCard({ pet, total, onSponsor, ledgerReady }) {
   const { t, language, formatRM } = useLanguage()
   const percent = Math.min(100, Math.round(total / pet.goal * 100))
   const urgency = pet.urgency >= 90 ? 'Critical' : pet.urgency >= 80 ? 'High priority' : 'Needs care'
@@ -80,6 +64,13 @@ function PetCard({ pet, total, onSponsor }) {
   const years = pet.age / 12
   const ageLabel = pet.age < 12 || pet.age % 12 ? t('{age} mo', { age: pet.age }) : t(years === 1 ? '{age} yr' : '{age} yrs', { age: years })
   const remaining = pet.goal - total
+  const vaccination = { 0: 'Unvaccinated', 1: 'Partial / unknown', 2: 'Vaccinated' }[pet.vaccination] ?? 'Unknown'
+  const sterilization = { 1: 'Yes', 2: 'No' }[pet.sterilized] ?? 'Unknown'
+  const careReason = {
+    injury: '30-day care · significant injury',
+    stay: '30-day care · extended stay',
+    risk: '30-day care · calibrated risk',
+  }[pet.fosterReason]
   return <article className="pet-card">
     <div className="pet-media">
       <img src={`${base}pets/${pet.id}.jpg`} alt={t('{kind} in {name}’s sample profile', { kind: t(pet.kind), name: pet.name })} style={{ objectPosition: pet.position }} loading="lazy" draggable="false" onError={event => {
@@ -97,17 +88,40 @@ function PetCard({ pet, total, onSponsor }) {
         <span className="risk-tag" title={t('Estimated adoption risk from the LightGBM model')}>{t('{risk}% adoption risk', { risk: pet.risk })}</span>
       </div>
       <p className="pet-story">{petStory(pet, language)}</p>
+      <dl className="pet-facts">
+        <div><dt>{t('Vaccination')}</dt><dd>{t(vaccination)}</dd></div>
+        <div><dt>{t('Sterilization')}</dt><dd>{t(sterilization)}</dd></div>
+        <div><dt>{t('Shelter stay')}</dt><dd>{Number.isFinite(pet.stay) ? t('{days} days', { days: pet.stay }) : t('Unknown')}</dd></div>
+      </dl>
+      {careReason && <p className="pet-care-reason"><Heart size={13} /> {t(careReason)}</p>}
       <div className="fund-values"><span><strong>{formatRM(total)}</strong> {t('raised')}</span><span>{formatRM(pet.goal)} {t('goal')}</span></div>
       <div className="progress" role="progressbar" aria-label={t('{name} funding progress', { name: pet.name })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: percent + '%' }} /></div>
       <div className="basket">
         <h4><Sparkles size={15} /> {t('Smart Care-Basket')}</h4>
         {careOptions(pet, remaining).map(item => {
           const Icon = itemIcons[item.icon]
-          const available = item.price <= remaining
-          const label = careLabel(t, item.title, item.partial)
-          return <button className="basket-item" key={item.id} type="button" disabled={!available} onClick={() => onSponsor(pet, item)} aria-label={t('Sponsor {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(item.price) })}>
-            <span className="item-icon"><Icon size={16} /></span><span>{label}</span><strong>{formatRM(item.price)}</strong><ChevronRight size={15} />
-          </button>
+          const available = ledgerReady && item.price <= remaining
+          const label = t(item.title)
+          if (!item.partial) return (
+            <button className="basket-item" key={item.id} type="button" disabled={!available} onClick={() => onSponsor(pet, item)}
+              aria-label={t('Sponsor {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(item.price) })}>
+              <span className="item-icon"><Icon size={16} /></span><span>{label}</span><strong>{formatRM(item.price)}</strong><ChevronRight size={15} />
+            </button>
+          )
+          const full = fullCareOption(item)
+          return <div className="basket-item basket-item-with-options" key={item.id}>
+            <span className="item-icon"><Icon size={16} /></span><span className="basket-item-title">{label}</span>
+            <div className="basket-choices">
+              <button type="button" disabled={!available} onClick={() => onSponsor(pet, item)}
+                aria-label={t('Partially fund {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(item.price) })}>
+                {t('Contribute {amount}', { amount: formatRM(item.price) })}
+              </button>
+              <button type="button" disabled={!ledgerReady || full.price > remaining} onClick={() => onSponsor(pet, full)}
+                aria-label={t('Fully fund {item} for {name}, {amount}', { item: label, name: pet.name, amount: formatRM(full.price) })}>
+                {t('Fund full {amount}', { amount: formatRM(full.price) })}
+              </button>
+            </div>
+          </div>
         })}
         {total >= pet.goal && <p className="goal-note"><Check size={14} /> {t('Funding goal reached')}</p>}
       </div>
@@ -215,88 +229,52 @@ function Dialog({ modal, onClose, onPay, onClickReceipt, ledger }) {
   </dialog>
 }
 
-function Dashboard({ onBack }) {
-  const { t, locale, formatRM } = useLanguage()
-  const [form, setForm] = useState(startingInput)
-  const [result, setResult] = useState(() => evaluatePet(startingInput))
-  const [visitors, setVisitors] = useState('1000')
-  const [conversion, setConversion] = useState('5')
-  const [average, setAverage] = useState('25')
-  const projected = Math.round(Math.max(0, Number(visitors)) * Math.min(100, Math.max(0, Number(conversion))) / 100 * Math.max(0, Number(average)) * 100) / 100
-  const setField = event => setForm(previous => ({ ...previous, [event.target.name]: event.target.value }))
-  return <main className="shell dashboard">
-    <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> {t('Explore pets')}</button>
-    <div className="dashboard-heading"><span className="kicker"><FlaskConical size={15} /> {t('Judge & Shelter Dashboard')}</span><h1>{t('Live ML Engine & Cost Simulator')}</h1><p>{t('Test a sample intake and see how much it costs to run the demo.')}</p></div>
-    <div className="dashboard-grid">
-      <section className="dash-panel">
-        <h2><PawPrint size={21} /> {t('Pet intake')}</h2>
-        <p>{t('Enter the details of a dog or cat to generate a care basket.')}</p>
-        <form className="intake-form" onSubmit={event => {
-          event.preventDefault()
-          const { description, ...fields } = form
-          setResult(evaluatePet({
-            ...fields, age: Number(form.age), vaccination: Number(form.vaccination), injury: Number(form.injury), stay: Number(form.stay),
-            descriptionLength: description?.trim() ? [...description.trim()].length : undefined,
-          }))
-        }}>
-          <label>{t('Species')}<select name="kind" value={form.kind} onChange={setField}><option value="Dog">{t('Dog')}</option><option value="Cat">{t('Cat')}</option></select></label>
-          <label>{t('Age (months)')}<input name="age" type="number" min="0" max="360" step="1" required value={form.age} onChange={setField} /></label>
-          <label>{t('Vaccination status')}<select name="vaccination" value={form.vaccination} onChange={setField}><option value="0">{t('Unvaccinated')}</option><option value="1">{t('Partially vaccinated / unknown')}</option><option value="2">{t('Vaccinated')}</option></select></label>
-          <label>{t('Injury status')}<select name="injury" value={form.injury} onChange={setField}><option value="0">{t('None')}</option><option value="1">{t('Minor / recovering')}</option><option value="2">{t('Significant injury')}</option></select></label>
-          <label>{t('Time in shelter (days)')}<input name="stay" type="number" min="0" max="3650" step="1" required value={form.stay} onChange={setField} /></label>
-          <details className="listing-details">
-            <summary>{t('Listing details (optional)')}</summary>
-            <p>{t('Add any known details to score with the expanded model.')}</p>
-            <div className="listing-fields">
-              {listingFields.map(([name, label, options, min, step = '1']) => <label key={name}>{t(label)}{options ?
-                <select name={name} value={form[name] ?? ''} onChange={setField}><option value="">{t('Not specified')}</option>{options.map(([code, option]) => <option key={code} value={code}>{t(option)}</option>)}</select> :
-                <input name={name} type="number" min={min} step={step} value={form[name] ?? ''} onChange={setField} />
-              }</label>)}
-              <label className="listing-description">{t('Listing description')}<textarea name="description" rows="3" value={form.description ?? ''} onChange={setField} /></label>
-            </div>
-          </details>
-          <button className="primary-button" type="submit"><Sparkles size={17} /> {t('Run scoring')}</button>
-        </form>
-      </section>
-      <section className="dash-panel" aria-live="polite">
-        <h2><Activity size={21} /> {t('LightGBM result')}</h2>
-        <p>{t(result.enhanced ? 'Expanded model · listing details included' : 'Basic model · age, species, vaccination and injury')}</p>
-        <div className="result-score"><strong>{result.risk}%</strong><span>{t('Estimated chance of still being unadopted 30 days after listing')}</span></div>
-        <p>{t('Time in shelter is used for care suggestions.')}</p>
-        <div className="basket"><h4><Sparkles size={15} /> {t('Suggested Smart Care-Basket')}</h4>{result.basket.map(item => {
-          const Icon = itemIcons[item.icon]
-          return <div className="basket-item" key={item.id}><span className="item-icon"><Icon size={16} /></span><span>{t(item.title)}</span><strong>{formatRM(item.price)}</strong></div>
-        })}</div>
-        <p>{t('ROC AUC on {count} held-out listings: {basic} basic · {expanded} with full listing details', {
-          count: modelEvaluation.holdoutListings.toLocaleString(locale),
-          basic: modelEvaluation.baselineRocAuc.toLocaleString(locale, { maximumFractionDigits: 4 }),
-          expanded: modelEvaluation.holdoutRocAuc.toLocaleString(locale, { maximumFractionDigits: 4 }),
-        })}</p>
-      </section>
-      <section className="dash-panel cost-panel">
-        <h2><Banknote size={21} /> {t('Operating cost simulator')}</h2>
-        <p>{t('Estimate monthly care funding on a static edge free tier.')}</p>
-        <div className="cost-controls">
-          <label>{t('Monthly visitors')}<input type="number" min="0" value={visitors} onChange={event => setVisitors(event.target.value)} /></label>
-          <label>{t('Conversion to sponsorship (%)')}<input type="number" min="0" max="100" step="0.1" value={conversion} onChange={event => setConversion(event.target.value)} /></label>
-          <label>{t('Average sponsorship (RM)')}<input type="number" min="0" step="0.01" value={average} onChange={event => setAverage(event.target.value)} /></label>
-        </div>
-        <dl className="cost-lines"><div><dt>{t('Static Edge hosting')}</dt><dd>{t('US$0 / month')}</dd></div><div><dt>{t('ML inference · bundled JSON + JavaScript')}</dt><dd>{t('US$0.00 / 1,000 visitors')}</dd></div><div className="projected" aria-live="polite"><dt>{t('Estimated monthly care funding')}</dt><dd>{formatRM(projected)}</dd></div></dl>
-        <p className="cost-note">{t('Care funding goes to rescuers in the simulation. The estimate assumes the deployment stays within the hosting free tier.')}</p>
-      </section>
-    </div>
-  </main>
-}
-
 function App() {
   const { t, language, setLanguage } = useLanguage()
   const [page, setPage] = useState(() => location.hash === '#dashboard' ? 'dashboard' : 'explore')
   const [filter, setFilter] = useState('all')
   const [ledger, setLedger] = useState(readLedger)
+  const [totals, setTotals] = useState({})
+  const [ledgerState, setLedgerState] = useState(sharedLedger ? 'loading' : 'local')
   const [modal, setModal] = useState(null)
   const track = useRef(null)
   const submitting = useRef(false)
   const [edges, setEdges] = useState({ start: true, end: false })
+  const mergeTotals = data => setTotals(previous => Object.fromEntries(pets.map(pet => [
+    pet.id, Math.max(previous[pet.id] ?? 0, data[pet.id] ?? 0),
+  ])))
+  useEffect(() => {
+    if (!sharedLedger || page !== 'explore') return
+    const controller = new AbortController()
+    let refreshing = false
+    async function refresh() {
+      if (document.hidden || refreshing) return
+      refreshing = true
+      try {
+        const response = await fetch('/api/ledger', { signal: controller.signal, cache: 'no-store' })
+        if (!response.ok) throw new Error()
+        const data = await response.json()
+        if (!controller.signal.aborted) {
+          mergeTotals(data.totals)
+          setLedgerState('synced')
+        }
+      } catch {
+        if (!controller.signal.aborted) setLedgerState('offline')
+      } finally {
+        refreshing = false
+      }
+    }
+    refresh()
+    const interval = window.setInterval(refresh, 12000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [page])
   useEffect(() => {
     const syncLedger = event => { if (event.key === ledgerKey || event.key === null) setLedger(readLedger()) }
     const syncPage = () => setPage(location.hash === '#dashboard' ? 'dashboard' : 'explore')
@@ -326,14 +304,14 @@ function App() {
   }
   function sponsor(pet, item) {
     submitting.current = false
-    setModal({ type: 'sponsor', pet, item })
+    setModal({ type: 'sponsor', pet, item, requestId: crypto.randomUUID() })
   }
-  async function pay({ pet, item }, method) {
+  async function pay({ pet, item, requestId }, method) {
     if (submitting.current) return ''
     submitting.current = true
     const save = () => {
       const current = readLedger()
-      if (currentTotal(pet, current) + item.price > pet.goal) {
+      if (currentTotal(pet, current, {}) + item.price > pet.goal) {
         setLedger(current)
         return 'This care item now exceeds the remaining goal.'
       }
@@ -348,8 +326,34 @@ function App() {
       return ''
     }
     try {
+      if (sharedLedger) {
+        const response = await fetch('/api/ledger', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ petId: pet.id, itemId: item.id, expectedAmount: item.price, funding: item.funding, method, requestId }),
+        })
+        const data = await response.json()
+        if (data.totals) mergeTotals(data.totals)
+        if (!response.ok) {
+          if (data.error === 'goal') return 'This care item now exceeds the remaining goal.'
+          if (data.error === 'rate') return 'Too many demo sponsorships. Try again in a few minutes.'
+          if (data.error === 'conflict') return 'Close and reopen checkout before trying a different payment method.'
+          return 'Shared funding is temporarily unavailable. Try again without closing this checkout.'
+        }
+        const entry = { ...data.receipt, shared: true }
+        const saveReceipt = () => {
+          const next = [entry, ...readLedger().filter(previous => previous.id !== entry.id)]
+          try { localStorage.setItem(ledgerKey, JSON.stringify(next)) } catch { /* The server has already accepted it. */ }
+          setLedger(next)
+        }
+        if (navigator.locks) await navigator.locks.request(ledgerKey, saveReceipt)
+        else saveReceipt()
+        setModal({ type: 'receipt', entry })
+        return ''
+      }
       return navigator.locks ? await navigator.locks.request(ledgerKey, save) : save()
     } catch {
+      if (sharedLedger) return 'Shared funding is temporarily unavailable. Try again without closing this checkout.'
       return 'The receipt could not be saved. Check that browser storage is available.'
     } finally {
       submitting.current = false
@@ -359,7 +363,7 @@ function App() {
   if (filter === 'urgent') visible.sort((a, b) => b.urgency - a.urgency)
   if (filter === 'low') {
     const lowest = pet => {
-      const remaining = pet.goal - currentTotal(pet, ledger)
+      const remaining = pet.goal - currentTotal(pet, ledger, totals)
       return careOptions(pet, remaining).find(item => item.price <= remaining)?.price ?? Number.MAX_VALUE
     }
     visible.sort((a, b) => lowest(a) - lowest(b) || b.urgency - a.urgency)
@@ -384,7 +388,7 @@ function App() {
         </div>
       </div>
     </header>
-    {page === 'dashboard' ? <Dashboard onBack={() => go('explore')} /> : <main className="shell explore">
+    {page === 'dashboard' ? <Suspense fallback={<main className="shell dashboard"><p role="status">{t('Loading dashboard…')}</p></main>}><Dashboard onBack={() => go('explore')} /></Suspense> : <main className="shell explore">
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-inner">
           <span className="hero-label"><PawPrint size={14} /> {t('MICRO-SPONSORSHIP FOR RESCUE PETS')}</span>
@@ -400,8 +404,14 @@ function App() {
           <div className="carousel-actions"><span>{t('{count} pets', { count: visible.length })}</span><button className="icon-button" onClick={() => scrollTrack(-1)} disabled={edges.start} aria-label={t('Previous pets')}><ChevronLeft size={20} /></button><button className="icon-button" onClick={() => scrollTrack(1)} disabled={edges.end} aria-label={t('Next pets')}><ChevronRight size={20} /></button></div>
         </div>
         <div className="filter-row" aria-label={t('Filter pets')}>{filters.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={filter === id ? 'selected' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}><Icon size={16} />{t(label)}</button>)}</div>
+        <p className="ledger-note" role="status">{t({
+          synced: 'Shared demo funding · updates across devices',
+          loading: 'Connecting to shared demo funding…',
+          offline: 'Shared funding unavailable · retrying',
+          local: 'Local demo funding · this browser only',
+        }[ledgerState])}</p>
         <div className="pet-track" ref={track} tabIndex="0" aria-label={t('Swipe or use the arrow keys to browse pets')}>
-          {visible.map(pet => <PetCard key={pet.id} pet={pet} total={currentTotal(pet, ledger)} onSponsor={sponsor} />)}
+          {visible.map(pet => <PetCard key={pet.id} pet={pet} total={currentTotal(pet, ledger, totals)} onSponsor={sponsor} ledgerReady={ledgerState === 'local' || ledgerState === 'synced'} />)}
         </div>
       </section>
       <section className="transparency"><span className="dialog-icon"><ShieldCheck size={24} /></span><div><h2>{t('Follow every ringgit')}</h2><p>{t('100% of each simulated care item is allocated to the shelter or rescuer listed on the pet’s profile.')}</p><Flow /></div><button className="secondary-button" onClick={() => setModal({ type: 'how' })}><CircleHelp size={16} /> {t('How it works')}</button></section>
