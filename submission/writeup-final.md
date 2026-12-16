@@ -4,7 +4,7 @@ FurGood uses a dedicated Cloudflare D1 ledger for simulated sponsorships. The Ju
 
 - **Live demo:** [FurGood Micro-Sponsor](https://furgood-ledger-review.kh-ng-gian-l-7462.chatgpt.site/) · [Judge Dashboard](https://furgood-ledger-review.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 - **Public source:** [FurGood source on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor/tree/codex/furgood-ledger-review).
-- **Reproducible model:** [Public Kaggle Notebook](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Notebook source on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor/blob/codex/furgood-ledger-review/submission/furgood-adoption-model.ipynb).
+- **Reproducible model:** [Public Kaggle Notebook, version 3](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model?scriptVersionId=383766628) · [Notebook source on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor/blob/codex/furgood-ledger-review/submission/furgood-adoption-model.ipynb).
 - **Demo video:** [FurGood YouTube walkthrough, 1:19](https://youtu.be/mNzBHf4th5k).
 
 ## What FurGood does
@@ -21,7 +21,7 @@ All payment methods are simulated. The review build enforces atomic item and cam
 
 We use the official PetFinder.my Adoption Prediction training table supplied in the hackathon data archive. The target is still being unadopted 30 days after listing. The baseline uses age, species, vaccination status, and health. The tabular model adds 11 listing features, including media counts and description length. When a description is supplied, the browser also uses TF-IDF word features. The expanded model combines tabular trees, trees using SVD text coordinates, and a regularized lexical classifier. Photo and video counts are metadata. The model does not analyse image pixels.
 
-We group by `RescuerID` so listings from a rescuer do not cross splits. Vocabulary, IDF, SVD, and lexical coefficients are fitted on training records only. We select tree settings and blend weights on the grouped tuning split, refit on 12,145 development listings, then evaluate on 2,848 listings from held-out rescuers. We have inspected those results during iteration, so a fresh temporal cohort is the next test of generalization. The published Kaggle run completed in 61.2 seconds on CPU using the official competition input and exported the model and calibration. The source also verifies the JavaScript port against the reference predictions, including descriptions and missing optional fields.
+We group by `RescuerID` so listings from a rescuer do not cross splits. Vocabulary, IDF, SVD, and lexical coefficients are fitted on training records only. We select tree settings and blend weights on the grouped tuning split, refit on 12,145 development listings, then evaluate on 2,848 listings from held-out rescuers. We have inspected those results during iteration, so a fresh temporal cohort is the next test of generalization. Version 3 ran on Kaggle CPU in 66.3 seconds using official competition input and exported the model, calibration and bootstrap intervals. The source also verifies the JavaScript port against the reference predictions, including descriptions and missing optional fields.
 
 | Model | ROC AUC ↑ | Brier ↓ | Log loss ↓ | Browser median / p95 |
 | --- | ---: | ---: | ---: | ---: |
