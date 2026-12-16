@@ -5,7 +5,7 @@
 - **Live demo:** [FurGood on Sites](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/) · [Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 - **Public source:** [FurGood Micro-Sponsor on GitHub](https://github.com/dinhkimnguyenvn-sketch/furgood-micro-sponsor).
 - **Reproducible model:** [Public Kaggle Notebook](https://www.kaggle.com/code/kimnguyninh/furgood-adoption-risk-lightgbm-browser-model) · [Notebook source on GitHub](furgood-adoption-model.ipynb).
-- **Demo video:** [FurGood’s one-minute YouTube demo](https://youtu.be/wdhCgTLhq1s).
+- **Demo video:** [FurGood’s one-minute YouTube demo](https://youtu.be/J1IVp9kS0-k).
 
 ## What FurGood does
 
