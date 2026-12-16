@@ -274,3 +274,5 @@ button.basket-item:disabled { opacity: .5; }
 .payout-review-result h3, .payout-review-result strong { color: #234d38; }
 .payout-review-result .payout-hold { color: #9b241f; }
 .payout-review-result li { margin-block: 7px; }
+.pilot-economics { margin-block-start: 18px; padding-block-start: 12px; border-top: 1px solid #d5e3d3; }
+.pilot-economics summary { cursor: pointer; font-weight: 700; }

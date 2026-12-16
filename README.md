@@ -13,6 +13,8 @@ pnpm dev
 
 Chạy `pnpm build` để tạo thư mục `dist/` cho static hosting, hoặc `pnpm preview` để kiểm tra bản build trên máy. Dashboard có thể mở trực tiếp bằng `#dashboard`.
 
+Để kiểm tra bản cuối với sổ quỹ mô phỏng dùng chung trên máy, chạy `pnpm run build:worker`, rồi `node tools/preview_worker.mjs` bằng Node.js 24. Mở `http://127.0.0.1:4182/#dashboard`. Sổ quỹ trên máy được tạo mới mỗi khi khởi động lại. [Writeup cuối](submission/writeup-final.md) · [Quy trình pilot](submission/pilot-protocol.md)
+
 [Cấu hình Netlify](netlify.toml) triển khai bản tĩnh, với sổ quỹ mô phỏng cục bộ. Bản đồng bộ dùng `pnpm run build:worker` và triển khai `dist/server/index.js` dưới dạng Cloudflare Worker với binding D1 `DB`. Áp dụng các migration trong `drizzle/` theo thứ tự trước khi kích hoạt Worker mới. [Migration tổng hợp](drizzle/0002_furgood_item_totals.sql) giữ lại giao dịch cũ và tạo số dư từng món từ lịch sử đã ghi. Chạy `pnpm run test:ledger` trên Node.js 24 để kiểm tra giới hạn từng món, lượt góp đồng thời và lượt gửi lại.
 
 ## Luồng demo

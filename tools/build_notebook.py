@@ -24,7 +24,7 @@ cells = [
     markdown("""
 # FurGood Micro-Sponsor | Adoption-risk model
 
-This notebook reproduces the browser adoption models, the care-score calibration, and the offline photo experiment. The target is whether a listing remains unadopted at day 30 after publication (historical `AdoptionSpeed >= 3`). The app opens a 30-day care plan for significant injury, a shelter stay of at least 30 days, or a calibrated tabular risk of at least 65%. [Open the public Judge Dashboard](https://furgood-micro-sponsor.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
+This notebook reproduces the browser adoption models, the care-score calibration, and the offline photo experiment. The target is whether a listing remains unadopted at day 30 after publication (historical `AdoptionSpeed >= 3`). The app opens a 30-day care plan for significant injury, a shelter stay of at least 30 days, or a calibrated tabular risk of at least 65%. [Open the public Judge Dashboard](https://furgood-ledger-review.kh-ng-gian-l-7462.chatgpt.site/#dashboard).
 
 **Kaggle setup.** Add the AI Fur Good competition data as a notebook input and run all cells on CPU. The notebook also accepts the original [PetFinder.my Adoption Prediction competition data](https://www.kaggle.com/competitions/petfinder-adoption-prediction/data). Locally, set `FURGOOD_DATA` to the supplied ZIP or the original labeled CSV. The full model and calibration run by default. To repeat the optional photo experiment on Kaggle, set `FURGOOD_RUN_PHOTO_AUDIT` to `1` before running the last cell. The photo experiment runs automatically when using the local ZIP. No cell needs Internet or credentials.
 """),
@@ -126,6 +126,32 @@ tab_weight, svd_weight, word_weight = artifact["blend"]
 partial_predictions = (tab_weight * tabular.predict(partial[:, :len(ALL_FEATURES)])
                        + svd_weight * model.predict(partial) + word_weight * lexical_predictions)
 print(f"Illustrative partial-field ROC AUC: {auc(test_labels, partial_predictions):.4f}")
+"""),
+    markdown("""
+## Uncertainty across held-out rescuers
+
+Resample whole rescuers with replacement on the held-out cohort. The paired comparison uses the same draw for the tabular and text models and preserves dependencies within each group. Report percentile intervals over 1,000 draws. These intervals describe uncertainty conditional on this historical cohort and the fitted models.
+"""),
+    code("""
+heldout_rescuers = rescuers[holdout]
+rescue_blocks = [np.flatnonzero(heldout_rescuers == group) for group in np.unique(heldout_rescuers)]
+rng = np.random.default_rng(165)
+draws = []
+for _ in range(1000):
+    indices = np.concatenate([rescue_blocks[i] for i in rng.integers(len(rescue_blocks), size=len(rescue_blocks))])
+    truth = test_labels[indices]
+    if np.unique(truth).size < 2:
+        continue
+    p_tab, p_text = tabular_predictions[indices], predictions[indices]
+    tab_auc, text_auc = auc(truth, p_tab), auc(truth, p_text)
+    draws.append((tab_auc, text_auc, text_auc - tab_auc,
+                  np.mean((truth - p_text) ** 2 - (truth - p_tab) ** 2)))
+names = ("tabular_auc", "text_auc", "text_minus_tabular_auc", "text_minus_tabular_brier")
+intervals = np.percentile(draws, [2.5, 97.5], axis=0).T
+uncertainty = {"rescuers": len(rescue_blocks), "draws": len(draws),
+               "intervals95": dict(zip(names, intervals.round(4).tolist()))}
+print(json.dumps(uncertainty, indent=2))
+Path("validation-uncertainty.json").write_text(json.dumps(uncertainty, indent=2) + "\\n", encoding="utf-8")
 """),
     markdown("""
 ## Export and browser compatibility

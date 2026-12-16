@@ -5,6 +5,7 @@ import { evaluatePet, modelEvaluation } from './model'
 import { useLanguage } from './i18n'
 import { careOptions } from './ledger-options'
 import PayoutReview from './PayoutReview'
+import PilotEconomics from './PilotEconomics'
 
 const startingInput = { age: 24, kind: 'Dog', vaccination: 1, injury: 1, stay: 45 }
 const fundingScenarios = [
@@ -34,8 +35,9 @@ export default function Dashboard({ onBack }) {
   const [visitors, setVisitors] = useState('1000')
   const [conversion, setConversion] = useState('5')
   const [average, setAverage] = useState('25')
-  const monthlyUsers = Math.max(0, Number(visitors))
-  const projected = Math.round(monthlyUsers * Math.min(100, Math.max(0, Number(conversion))) / 100 * Math.max(0, Number(average)) * 100) / 100
+  const monthlyUsers = Math.min(100000000, Math.max(0, Number(visitors) || 0))
+  const contributions = monthlyUsers * Math.min(100, Math.max(0, Number(conversion) || 0)) / 100
+  const projected = Math.round(contributions * Math.min(1000000, Math.max(0, Number(average) || 0)) * 100) / 100
   const setField = event => setForm(previous => ({ ...previous, [event.target.name]: event.target.value }))
   return <main className="shell dashboard">
     <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> {t('Explore pets')}</button>
@@ -118,6 +120,7 @@ export default function Dashboard({ onBack }) {
           <div><dt>{t('Shared ledger pilot budget (planned)')}</dt><dd>{t('US$0–5 / month')}</dd></div>
         </dl>
         <p className="cost-note">{t('Care funding goes to rescuers in the simulation. The estimate assumes the deployment stays within the hosting free tier.')}</p>
+        <PilotEconomics gross={projected} contributions={contributions} />
       </section>
       <PayoutReview />
     </div>

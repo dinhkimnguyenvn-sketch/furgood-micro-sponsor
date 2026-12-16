@@ -23,6 +23,20 @@ export function rememberLanguage(language) {
 }
 
 const translations = {
+  'Pilot fees, refunds and review time': ['Phí, hoàn tiền và thời gian duyệt', 'Fi, bayaran balik dan masa semakan rintis', '试点费用、退款与审核时间', 'Comisiones, reembolsos y revisión del piloto'],
+  'Illustrative inputs. The plan assumes a sponsor covers fees and operating costs separately from care funds. Fees are charged on all contributions, including those later refunded.': ['Thông số minh họa. Giả định nhà tài trợ chi trả phí và vận hành riêng với quỹ chăm sóc. Mọi khoản góp đều chịu phí, kể cả khoản được hoàn sau đó.', 'Andaian contoh. Penaja menanggung fi dan kos operasi secara berasingan daripada dana penjagaan. Semua sumbangan dikenakan fi, termasuk yang kemudian dipulangkan.', '示例参数。假设赞助方另行承担费用和运营成本。所有捐款均计费，包括之后退款的捐款。', 'Supuestos ilustrativos. Un patrocinador cubre las comisiones y la operación por separado. Se cobra comisión por todos los aportes, incluidos los reembolsados.'],
+  'Payment fee (%)': ['Phí thanh toán (%)', 'Fi pembayaran (%)', '支付手续费（%）', 'Comisión de pago (%)'],
+  'Fixed fee per contribution (RM)': ['Phí cố định mỗi lượt góp (RM)', 'Fi tetap setiap sumbangan (RM)', '每笔捐款固定手续费（RM）', 'Comisión fija por aporte (RM)'],
+  'Refunded share of funding (%)': ['Tỷ lệ tiền hoàn lại (%)', 'Bahagian dana dipulangkan (%)', '退款金额比例（%）', 'Proporción reembolsada (%)'],
+  'Payout claims per month': ['Hồ sơ giải ngân mỗi tháng', 'Tuntutan bayaran sebulan', '每月拨款申请数', 'Solicitudes de pago por mes'],
+  'Review minutes per claim': ['Phút duyệt mỗi hồ sơ', 'Minit semakan setiap tuntutan', '每份申请审核分钟数', 'Minutos de revisión por solicitud'],
+  'Reviewer cost (RM/hour)': ['Chi phí người duyệt (RM/giờ)', 'Kos penyemak (RM/jam)', '审核人工成本（RM/小时）', 'Coste de revisión (RM/hora)'],
+  'Hosting and ledger per month (RM)': ['Hosting và sổ quỹ mỗi tháng (RM)', 'Pengehosan dan lejar sebulan (RM)', '每月托管与账本（RM）', 'Alojamiento y registro mensual (RM)'],
+  'Expected refunds': ['Khoản hoàn tiền dự kiến', 'Bayaran balik dijangka', '预计退款', 'Reembolsos previstos'],
+  'Estimated provider fees': ['Phí cổng thanh toán dự kiến', 'Anggaran fi penyedia', '预计支付服务费', 'Comisiones estimadas del proveedor'],
+  'Estimated review labour': ['Chi phí duyệt dự kiến', 'Anggaran kos tenaga semakan', '预计审核人工费', 'Coste estimado de revisión'],
+  'Sponsor budget needed for operations': ['Ngân sách nhà tài trợ cần cấp để vận hành', 'Bajet operasi diperlukan daripada penaja', '赞助方所需运营预算', 'Presupuesto operativo que debe cubrir el patrocinador'],
+  'Care funding after refunds': ['Quỹ chăm sóc sau hoàn tiền', 'Dana penjagaan selepas bayaran balik', '退款后的照护款', 'Fondos de cuidado tras reembolsos'],
   'Payout review simulator': ['Mô phỏng duyệt giải ngân', 'Simulator semakan pembayaran', '拨款审核模拟器', 'Simulador de revisión de pagos'],
   'Try a sample claim for Max’s exam. The reviewer sees the clinic invoice, approved quote and available funds. All records are synthetic and no money moves.': ['Thử duyệt khoản khám của Max. Người duyệt xem hóa đơn thú y, báo giá đã duyệt và số dư khả dụng. Toàn bộ dữ liệu là mô phỏng và không có chuyển tiền.', 'Cuba tuntutan pemeriksaan Max. Penyemak melihat invois klinik, sebut harga diluluskan dan dana tersedia. Semua rekod ialah simulasi dan tiada wang dipindahkan.', '试审 Max 的检查费用。审核员可查看诊所发票、批准的报价和可用资金。所有记录均为模拟，不会转账。', 'Prueba una solicitud para el examen de Max. La revisión muestra la factura, el presupuesto aprobado y los fondos disponibles. Los datos son ficticios y no se mueve dinero.'],
   'Sample claim': ['Hồ sơ mẫu', 'Tuntutan contoh', '示例申请', 'Solicitud de ejemplo'],
